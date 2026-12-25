@@ -6,6 +6,7 @@ import { ElementSigil } from '../ui/ElementSigil';
 interface HeroMedallionHUDProps {
   player: PlayerState;
   isSelf: boolean;
+  opponentLabel?: string;
   isActiveTurn: boolean;
   isTargetable?: boolean;
   isGuarded?: boolean;
@@ -20,6 +21,7 @@ interface HeroMedallionHUDProps {
 export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
   player,
   isSelf,
+  opponentLabel = 'AI',
   isActiveTurn,
   isTargetable = false,
   isGuarded = false,
@@ -145,7 +147,9 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
               >
                 {player.hero.name}
               </span>
-              <span className="text-[10px] font-medium text-[#b5a383]">{isSelf ? 'คุณ' : 'AI'}</span>
+              <span className="text-[10px] font-medium text-[#b5a383]">
+                {isSelf ? 'คุณ' : opponentLabel}
+              </span>
             </div>
 
             <div className="flex items-center gap-1">

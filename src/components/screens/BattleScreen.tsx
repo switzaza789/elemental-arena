@@ -1011,6 +1011,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           <HeroMedallionHUD
             player={ai}
             isSelf={false}
+            opponentLabel={isPvp ? 'คู่ต่อสู้' : 'AI'}
             compact={isMobile}
             isActiveTurn={
               !isDiceActive && gameState.activePlayer === 'ai' && gameState.phase === 'playing'
@@ -1257,7 +1258,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             >
               <Swords className="h-5 w-5" />
               <span className="font-serif-th mt-0.5 text-xs font-black leading-tight">
-                {isPlayerTurn ? 'จบเทิร์น' : 'ตา AI'}
+                {isPlayerTurn ? 'จบเทิร์น' : isPvp ? 'ตาอีกฝั่ง' : 'ตา AI'}
               </span>
             </motion.button>
           </div>

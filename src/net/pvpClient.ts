@@ -6,6 +6,33 @@ export type PvpListener = (msg: ServerPvpMessage) => void;
 
 const SESSION_STORAGE_KEY = 'elemental_arena_pvp_session';
 
+export interface SavedPvpSession {
+  roomCode: string;
+  sessionToken: string;
+}
+
+export function getSavedPvpSession(): SavedPvpSession | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedPvpSession>;
+    if (typeof parsed.roomCode === 'string' && typeof parsed.sessionToken === 'string') {
+      return { roomCode: parsed.roomCode, sessionToken: parsed.sessionToken };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+export function clearSavedPvpSession(): void {
+  try {
+    sessionStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function getDefaultPvpUrl(): string {
   const envUrl = import.meta.env.VITE_PVP_WS_URL as string | undefined;
   if (envUrl && envUrl.trim().length > 0) return envUrl.trim();
