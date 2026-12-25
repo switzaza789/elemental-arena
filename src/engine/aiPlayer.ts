@@ -1,10 +1,11 @@
-import type { Card, GameState, SlotIndex } from '../types/game';
+import type { Card, GameState, PlayerId, SlotIndex } from '../types/game';
 import {
   getAdjacentSlots,
   getCardDisplayedHp,
   getCardEffectiveManaCost,
   getEffectiveAttack,
   getEffectiveDefense,
+  getOpponentId,
   getValidAttackTargets,
   resolveAttack,
   resolveHeroActiveSkill,
@@ -21,8 +22,18 @@ export type AiAction =
   | { type: 'sacrifice'; slotIndex: SlotIndex }
   | { type: 'end_turn' };
 
-function chooseBestSlotForCard(state: GameState, card: Card, emptySlots: SlotIndex[]): SlotIndex {
-  const board = state.players.ai.board;
+interface ScoredAction {
+  action: AiAction;
+  score: number;
+}
+
+function chooseBestSlotForCard(
+  state: GameState,
+  actorId: PlayerId,
+  card: Card,
+  emptySlots: SlotIndex[]
+): SlotIndex {
+  const board = state.players[actorId].board;
   let bestSlot = emptySlots[0];
   let bestScore = -9999;
 
@@ -31,38 +42,37 @@ function chooseBestSlotForCard(state: GameState, card: Card, emptySlots: SlotInd
     const neighbors = getAdjacentSlots(slot);
 
     if (card.comboEffect?.kind === 'center_slot_multiplier') {
-      score += slot === 2 ? 100 : -20;
+      score += slot === 2 ? 140 : -35;
     } else if (card.comboEffect?.kind === 'edge_slot_bonus') {
-      score += slot === 0 || slot === 4 ? 80 : 0;
+      score += slot === 0 || slot === 4 ? 95 : -10;
     } else if (card.comboEffect?.kind === 'adjacent_atk_buff') {
       for (const n of neighbors) {
-        if (board[n].card?.card.type === 'attack') score += 50;
+        if (board[n].card?.card.type === 'attack') score += 70;
       }
-      if (slot === 1 || slot === 3) score += 20;
+      if (slot === 1 || slot === 3) score += 25;
     } else if (card.comboEffect?.kind === 'adjacent_def_buff') {
       for (const n of neighbors) {
-        if (board[n].card?.card.type === 'defense') score += 50;
+        if (board[n].card?.card.type === 'defense') score += 65;
       }
-      if (slot === 1 || slot === 2 || slot === 3) score += 10;
+      if (slot === 1 || slot === 2 || slot === 3) score += 12;
     } else if (card.type === 'attack') {
       for (const n of neighbors) {
         if (board[n].card?.card.comboEffect?.kind === 'adjacent_atk_buff') {
-          score += 65;
+          score += 80;
         }
       }
-      // Keep center slot open unless we don't hold Centerline Spear
-      if (slot === 2) score -= 5;
+      // Keep Slot III open for Centerline Spear unless no better slot exists
+      if (slot === 2) score -= 12;
     } else if (card.type === 'defense') {
       for (const n of neighbors) {
         if (board[n].card?.card.comboEffect?.kind === 'adjacent_def_buff') {
-          score += 55;
+          score += 65;
         }
       }
-      if (slot === 2) score -= 8;
+      if (slot === 2) score -= 14;
     } else if (card.type === 'trap') {
-      // Put traps on outer slots to leave center/inner slots for positional cards
-      if (slot === 0 || slot === 4) score += 15;
-      if (slot === 2) score -= 15;
+      if (slot === 0 || slot === 4) score += 20;
+      if (slot === 2) score -= 20;
     }
 
     if (score > bestScore) {
@@ -74,397 +84,441 @@ function chooseBestSlotForCard(state: GameState, card: Card, emptySlots: SlotInd
   return bestSlot;
 }
 
-function chooseHeroSkillAction(state: GameState): AiAction | null {
-  const ai = state.players.ai;
-  const player = state.players.player;
+function scoreHeroSkillCandidates(state: GameState, actorId: PlayerId): ScoredAction[] {
+  const self = state.players[actorId];
+  const oppId = getOpponentId(actorId);
+  const opp = state.players[oppId];
+  const out: ScoredAction[] = [];
 
-  if (ai.heroSkillUsedThisTurn || ai.mana < ai.hero.activeManaCost) {
-    return null;
+  if (self.heroSkillUsedThisTurn || self.mana < self.hero.activeManaCost) {
+    return out;
   }
 
-  const effect = ai.hero.activeEffect;
+  const oppEffectiveHp = opp.hp + opp.shield;
+  const effect = self.hero.activeEffect;
 
   switch (effect.kind) {
-    case 'draw_and_temp_atk_buff': {
-      // Aero: great early in turn if hand has room or we have attack cards
-      const hasAttackers = ai.board.some((s) => s.card?.card.type === 'attack' && s.card.canAttack);
-      if (ai.hand.length <= 5 || hasAttackers) {
-        return { type: 'hero_skill' };
+    case 'deal_damage_card_or_hero': {
+      // 1. Immediate lethal on enemy hero
+      if (oppEffectiveHp <= effect.damage) {
+        out.push({ action: { type: 'hero_skill', target: { kind: 'hero' } }, score: 12000 });
+        return out;
       }
-      return null;
+      // 2. Clean kill on high-value enemy board card
+      for (const slot of opp.board) {
+        if (!slot.card || slot.card.isFaceDown) continue;
+        const hp = getCardDisplayedHp(state, oppId, slot.slotIndex);
+        if (hp <= effect.damage) {
+          const val =
+            slot.card.card.type === 'attack'
+              ? 185 + getEffectiveAttack(state, oppId, slot.slotIndex) * 0.25
+              : slot.card.card.type === 'buff'
+                ? 210
+                : 150;
+          out.push({
+            action: { type: 'hero_skill', target: { kind: 'slot', slotIndex: slot.slotIndex } },
+            score: val,
+          });
+        }
+      }
+      // 3. Direct face damage when mana is plentiful or hand is light
+      const faceScore = self.mana >= 5 || self.hand.length <= 2 ? 125 : 75;
+      out.push({ action: { type: 'hero_skill', target: { kind: 'hero' } }, score: faceScore });
+      break;
     }
 
-    case 'gain_hero_shield': {
-      // Terra: build shield proactively
-      if (ai.shield < 600 || ai.hp < 2400) {
-        return { type: 'hero_skill' };
+    case 'draw_and_temp_atk_buff': {
+      const readyAttackers = self.board.filter(
+        (s) => s.card?.card.type === 'attack' && s.card.canAttack && s.card.frozenTurns === 0
+      ).length;
+      if (self.hand.length <= 5 || readyAttackers >= 1) {
+        const val = 170 + readyAttackers * 65 + (self.hand.length <= 3 ? 60 : 0);
+        out.push({ action: { type: 'hero_skill' }, score: val });
       }
-      return null;
+      break;
     }
 
     case 'freeze_enemy_attack_and_heal': {
-      // Marina: find strongest unfrozen player Attack card
-      let strongestSlot: SlotIndex | null = null;
-      let strongestAtk = -1;
-      for (const slot of player.board) {
+      let bestSlot: SlotIndex | null = null;
+      let bestAtk = -1;
+      for (const slot of opp.board) {
         if (slot.card && slot.card.card.type === 'attack' && slot.card.frozenTurns === 0) {
-          const atk = getEffectiveAttack(state, 'player', slot.slotIndex);
-          if (atk > strongestAtk) {
-            strongestAtk = atk;
-            strongestSlot = slot.slotIndex;
+          const atk = getEffectiveAttack(state, oppId, slot.slotIndex);
+          if (atk > bestAtk) {
+            bestAtk = atk;
+            bestSlot = slot.slotIndex;
           }
         }
       }
-      if (strongestSlot !== null) {
-        return { type: 'hero_skill', target: { kind: 'slot', slotIndex: strongestSlot } };
+      const missingHp = self.maxHp - self.hp;
+      if (bestSlot !== null) {
+        const val = 140 + bestAtk * 0.22 + (missingHp >= 250 ? 45 : 0);
+        out.push({
+          action: { type: 'hero_skill', target: { kind: 'slot', slotIndex: bestSlot } },
+          score: val,
+        });
+      } else if (missingHp >= 450) {
+        out.push({ action: { type: 'hero_skill' }, score: 115 });
       }
-      if (ai.hp <= ai.maxHp - 250) {
-        return { type: 'hero_skill' };
+      break;
+    }
+
+    case 'gain_hero_shield': {
+      const oppThreat = opp.board.reduce(
+        (sum, s) =>
+          sum + (s.card?.card.type === 'attack' ? getEffectiveAttack(state, oppId, s.slotIndex) : 0),
+        0
+      );
+      if (self.shield < 700 || self.hp < 2400 || oppThreat >= 700) {
+        const val = 115 + (self.hp < 1800 ? 75 : 0) + (oppThreat >= 800 ? 45 : 0);
+        out.push({ action: { type: 'hero_skill' }, score: val });
       }
-      return null;
+      break;
     }
 
     case 'debuff_enemy_atk_and_destroy_buff': {
-      // Umbra: destroy enemy Buff card if present, or debuff enemy Attackers
-      const enemyBuff = player.board.find((s) => s.card?.card.type === 'buff');
+      const enemyBuff = opp.board.find((s) => s.card?.card.type === 'buff');
+      const enemyAttackers = opp.board.filter((s) => s.card?.card.type === 'attack').length;
       if (enemyBuff) {
-        return { type: 'hero_skill', target: { kind: 'slot', slotIndex: enemyBuff.slotIndex } };
+        out.push({
+          action: { type: 'hero_skill', target: { kind: 'slot', slotIndex: enemyBuff.slotIndex } },
+          score: 195 + enemyAttackers * 35,
+        });
+      } else if (enemyAttackers >= 2) {
+        out.push({ action: { type: 'hero_skill' }, score: 135 + enemyAttackers * 25 });
       }
-      const enemyAttackers = player.board.filter((s) => s.card?.card.type === 'attack').length;
-      if (enemyAttackers > 0) {
-        return { type: 'hero_skill' };
-      }
-      return null;
-    }
-
-    case 'deal_damage_card_or_hero': {
-      // Ignis: check hero lethal first
-      if (player.hp + player.shield <= effect.damage) {
-        return { type: 'hero_skill', target: { kind: 'hero' } };
-      }
-      // Next, look for an enemy card we can kill cleanly (<= 400 HP)
-      let killSlot: SlotIndex | null = null;
-      let killPriority = -1;
-      for (const slot of player.board) {
-        if (!slot.card || slot.card.isFaceDown) continue;
-        const hp = getCardDisplayedHp(state, 'player', slot.slotIndex);
-        if (hp <= effect.damage) {
-          const priority =
-            slot.card.card.type === 'attack'
-              ? getEffectiveAttack(state, 'player', slot.slotIndex) + 200
-              : slot.card.card.type === 'buff'
-                ? 500
-                : 350;
-          if (priority > killPriority) {
-            killPriority = priority;
-            killSlot = slot.slotIndex;
-          }
-        }
-      }
-      if (killSlot !== null) {
-        return { type: 'hero_skill', target: { kind: 'slot', slotIndex: killSlot } };
-      }
-      // Otherwise blast enemy hero directly if we have spare mana
-      if (ai.mana >= 5 || ai.hand.length <= 2) {
-        return { type: 'hero_skill', target: { kind: 'hero' } };
-      }
-      return null;
+      break;
     }
   }
+
+  return out;
 }
 
-function choosePlayCardAction(state: GameState): AiAction | null {
-  const ai = state.players.ai;
-  const player = state.players.player;
-  const emptySlots = getEmptySlots(state, 'ai');
+function scoreAttackCandidates(state: GameState, actorId: PlayerId): ScoredAction[] {
+  const self = state.players[actorId];
+  const oppId = getOpponentId(actorId);
+  const opp = state.players[oppId];
+  const out: ScoredAction[] = [];
 
-  const hasDefenseOnBoard = ai.board.some((s) => s.card?.card.type === 'defense');
-  const hasTrapOnBoard = ai.board.some((s) => s.card?.card.type === 'trap' && s.card.isFaceDown);
-  const totalOwnDef = ai.board.reduce(
+  const readyAttackers = self.board
+    .filter(
+      (s) => s.card && s.card.card.type === 'attack' && s.card.canAttack && s.card.frozenTurns === 0
+    )
+    .map((s) => ({
+      slotIndex: s.slotIndex,
+      atk: getEffectiveAttack(state, actorId, s.slotIndex),
+      hp: s.card!.currentHp,
+    }))
+    .filter((a) => a.atk > 0);
+
+  if (readyAttackers.length === 0) return out;
+
+  const valid = getValidAttackTargets(state, actorId);
+  const oppEffectiveHp = opp.hp + opp.shield;
+  const totalReadyAtk = readyAttackers.reduce((sum, a) => sum + a.atk, 0);
+
+  // Priority 1: Direct lethal on enemy hero right now!
+  if (valid.canAttackHero && totalReadyAtk >= oppEffectiveHp) {
+    const strongest = [...readyAttackers].sort((a, b) => b.atk - a.atk)[0];
+    out.push({
+      action: { type: 'attack', attackerSlot: strongest.slotIndex, target: { kind: 'hero' } },
+      score: 11000,
+    });
+    return out;
+  }
+
+  // Priority 2: GUARD Rule active — score all (attacker x GUARD) pairs for minimal overkill
+  if (!valid.canAttackHero && valid.targetSlots.length > 0) {
+    for (const attacker of readyAttackers) {
+      for (const targetSlot of valid.targetSlots) {
+        const defHp = getEffectiveDefense(state, oppId, targetSlot);
+        const kills = attacker.atk >= defHp;
+        const score = kills
+          ? 900 - Math.min(300, (attacker.atk - defHp) * 0.25)
+          : 520 + attacker.atk * 0.2 - defHp * 0.05;
+        out.push({
+          action: {
+            type: 'attack',
+            attackerSlot: attacker.slotIndex,
+            target: { kind: 'slot', slotIndex: targetSlot },
+          },
+          score,
+        });
+      }
+    }
+    return out;
+  }
+
+  // Priority 3: Open board — score face attacks vs high-value board trades
+  for (const attacker of readyAttackers) {
+    if (valid.canAttackHero) {
+      // Slightly prefer attacking AFTER buffs/Aero skill have been played (score < play_card buff score)
+      out.push({
+        action: { type: 'attack', attackerSlot: attacker.slotIndex, target: { kind: 'hero' } },
+        score: 85 + attacker.atk * 0.08,
+      });
+    }
+
+    for (const targetSlot of valid.targetSlots) {
+      const enemyCard = opp.board[targetSlot].card;
+      if (!enemyCard || enemyCard.isFaceDown) continue;
+
+      if (enemyCard.card.type === 'buff' && attacker.atk >= enemyCard.currentHp) {
+        out.push({
+          action: {
+            type: 'attack',
+            attackerSlot: attacker.slotIndex,
+            target: { kind: 'slot', slotIndex: targetSlot },
+          },
+          score: 145 + (1000 - attacker.atk) * 0.05,
+        });
+      } else if (enemyCard.card.type === 'attack') {
+        const enemyAtk = getEffectiveAttack(state, oppId, targetSlot);
+        if (attacker.atk >= enemyCard.currentHp && attacker.hp > enemyAtk && enemyAtk >= 450) {
+          out.push({
+            action: {
+              type: 'attack',
+              attackerSlot: attacker.slotIndex,
+              target: { kind: 'slot', slotIndex: targetSlot },
+            },
+            score: 130 + enemyAtk * 0.12,
+          });
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
+function scorePlayCardCandidates(state: GameState, actorId: PlayerId): ScoredAction[] {
+  const self = state.players[actorId];
+  const oppId = getOpponentId(actorId);
+  const opp = state.players[oppId];
+  const emptySlots = getEmptySlots(state, actorId);
+  const out: ScoredAction[] = [];
+
+  const hasDefenseOnBoard = self.board.some((s) => s.card?.card.type === 'defense');
+  const faceDownTraps = self.board.filter(
+    (s) => s.card?.card.type === 'trap' && s.card.isFaceDown
+  ).length;
+  const totalOwnDef = self.board.reduce(
     (sum, s) =>
-      sum + (s.card?.card.type === 'defense' ? getEffectiveDefense(state, 'ai', s.slotIndex) : 0),
+      sum +
+      (s.card?.card.type === 'defense' ? getEffectiveDefense(state, actorId, s.slotIndex) : 0),
     0
   );
-  const holdsShadowAssassin = ai.hand.some((c) => c.card.id === 'atk_shadow_assassin');
-  const alreadyEnabledAssassin = ai.cardsPlayedThisTurn.some((t) => t === 'trap' || t === 'buff');
-  const lowHp = ai.hp <= 1700;
-  const enemyThreatAtk = player.board.reduce(
+  const oppEffectiveHp = opp.hp + opp.shield;
+  const holdsShadowAssassin = self.hand.some((c) => c.card.id === 'atk_shadow_assassin');
+  const alreadyEnabledAssassin = self.cardsPlayedThisTurn.some((t) => t === 'trap' || t === 'buff');
+  const holdsChainPayoff = self.hand.some(
+    (c) =>
+      c.card.comboEffect?.kind === 'chain_atk_boost' ||
+      c.card.comboEffect?.kind === 'chain_draw_and_aura'
+  );
+  const lowHp = self.hp <= 1700;
+  const enemyThreatAtk = opp.board.reduce(
     (sum, s) =>
-      sum + (s.card?.card.type === 'attack' ? getEffectiveAttack(state, 'player', s.slotIndex) : 0),
+      sum + (s.card?.card.type === 'attack' ? getEffectiveAttack(state, oppId, s.slotIndex) : 0),
     0
   );
 
-  let bestAction: AiAction | null = null;
-  let bestScore = -9999;
-
-  for (const inst of ai.hand) {
+  for (const inst of self.hand) {
     const card = inst.card;
-    const cost = getCardEffectiveManaCost(state, 'ai', card);
-    if (cost > ai.mana) continue;
+    const cost = getCardEffectiveManaCost(state, actorId, card);
+    if (cost > self.mana) continue;
 
-    // Avoid lethal self-damage on Risk & Reward cards
+    // Never suicide with Risk & Reward self-damage
     if (
       card.comboEffect &&
       (card.comboEffect.kind === 'blood_pact_draw' ||
         card.comboEffect.kind === 'self_damage_atk_boost' ||
         card.comboEffect.kind === 'self_damage_hero_shield')
     ) {
-      if (ai.hp <= card.comboEffect.selfDamage + 250) {
+      if (self.hp <= card.comboEffect.selfDamage + 250) {
         continue;
       }
     }
 
     // Instant Spell: Armor Burst
     if (card.isInstant) {
-      const check = canPlayCard(state, 'ai', inst.instanceId);
+      const check = canPlayCard(state, actorId, inst.instanceId);
       if (!check.ok) continue;
 
-      let score = 0;
-      if (totalOwnDef >= player.hp + player.shield) {
-        score = 500; // Lethal finisher!
+      if (totalOwnDef >= oppEffectiveHp) {
+        out.push({ action: { type: 'play_card', handInstanceId: inst.instanceId }, score: 11500 });
       } else if (totalOwnDef >= 1300) {
-        score = 135;
-      } else if (totalOwnDef >= 800 && ai.hp > 1800) {
-        score = 75;
-      } else {
-        continue; // Save Armor Burst for bigger DEF payoff
-      }
-
-      if (score > bestScore) {
-        bestScore = score;
-        bestAction = { type: 'play_card', handInstanceId: inst.instanceId };
+        out.push({ action: { type: 'play_card', handInstanceId: inst.instanceId }, score: 290 });
+      } else if (totalOwnDef >= 850 && self.hp > 1800) {
+        out.push({ action: { type: 'play_card', handInstanceId: inst.instanceId }, score: 175 });
       }
       continue;
     }
 
     if (emptySlots.length === 0) continue;
 
-    const chosenSlot = chooseBestSlotForCard(state, card, emptySlots);
-    const check = canPlayCard(state, 'ai', inst.instanceId, chosenSlot);
+    const chosenSlot = chooseBestSlotForCard(state, actorId, card, emptySlots);
+    const check = canPlayCard(state, actorId, inst.instanceId, chosenSlot);
     if (!check.ok) continue;
 
-    let score = 40 + cost * 8;
+    let score = 110 + cost * 12;
 
-    // Chain priority: play Trap or Buff first if holding Shadow Assassin
+    // Chain priority: play Trap/Buff before Shadow Assassin
     if (
       holdsShadowAssassin &&
       !alreadyEnabledAssassin &&
       (card.type === 'trap' || card.type === 'buff')
     ) {
-      score += 70;
+      score += 115;
     }
 
-    // Play 0-mana Shadow Assassin immediately!
-    if (card.id === 'atk_shadow_assassin' && cost === 0) {
-      score += 120;
-    } else if (
-      card.id === 'atk_shadow_assassin' &&
-      cost > 0 &&
-      ai.hand.some((c) => c.card.type === 'trap' || c.card.type === 'buff')
-    ) {
-      score -= 40; // Wait to chain it for 0 mana
-    }
-
-    // Defense priority when low HP or facing enemy threat
-    if (card.type === 'defense') {
-      if (lowHp || (enemyThreatAtk >= 600 && !hasDefenseOnBoard)) {
-        score += 85;
-      } else if (!hasDefenseOnBoard) {
-        score += 35;
+    // Play 0-mana Shadow Assassin immediately
+    if (card.id === 'atk_shadow_assassin') {
+      if (cost === 0) {
+        score += 210;
+      } else if (self.hand.some((c) => c.card.type === 'trap' || c.card.type === 'buff')) {
+        score -= 65;
       }
     }
 
-    // Positional Centerline Spear on Slot 3
+    // Cheap chain enabler before Gale Striker / Tactical Banner
+    if (holdsChainPayoff && cost <= 2 && card.comboArchetype !== 'chain') {
+      score += 45;
+    }
+
+    // Contest Slot III (CENTER x2)
     if (card.comboEffect?.kind === 'center_slot_multiplier') {
-      score += chosenSlot === 2 ? 95 : -10;
+      score += chosenSlot === 2 ? 175 : -30;
     }
 
-    // Trap Synergy: Shadow Detonator when we have a face-down trap
+    // Edge slot sniper bonus
+    if (card.comboEffect?.kind === 'edge_slot_bonus') {
+      score += chosenSlot === 0 || chosenSlot === 4 ? 75 : -10;
+    }
+
+    // Defense priority under pressure
+    if (card.type === 'defense') {
+      if (lowHp || (enemyThreatAtk >= 650 && !hasDefenseOnBoard)) {
+        score += 125;
+      } else if (!hasDefenseOnBoard) {
+        score += 55;
+      }
+    }
+
+    // Trap synergies
     if (card.comboEffect?.kind === 'detonate_own_trap') {
-      score += hasTrapOnBoard ? 90 : -15;
+      score += faceDownTraps > 0 ? 155 : -25;
     }
-
-    // Trap placement
+    if (card.comboEffect?.kind === 'trap_count_bonus_atk') {
+      score += faceDownTraps > 0 ? faceDownTraps * 70 : -20;
+    }
     if (card.type === 'trap') {
-      const trapCount = ai.board.filter((s) => s.card?.card.type === 'trap').length;
-      if (trapCount === 0) score += 45;
-      else if (trapCount >= 2) score -= 20;
+      if (faceDownTraps === 0) score += 70;
+      else if (faceDownTraps >= 2) score -= 35;
     }
 
     // Buff placement
     if (card.type === 'buff') {
-      if (card.comboEffect?.kind === 'blood_pact_draw' && ai.hand.length <= 4) {
-        score += 65;
+      if (card.comboEffect?.kind === 'blood_pact_draw' && self.hand.length <= 5) {
+        score += 125;
       }
       if (card.comboEffect?.kind === 'adjacent_atk_buff') {
-        const hasAdjacentAttacker = getAdjacentSlots(chosenSlot).some(
-          (n) => ai.board[n].card?.card.type === 'attack'
-        );
-        score += hasAdjacentAttacker ? 65 : 20;
+        const adjAttackers = getAdjacentSlots(chosenSlot).filter(
+          (n) => self.board[n].card?.card.type === 'attack'
+        ).length;
+        score += adjAttackers > 0 ? 95 + adjAttackers * 40 : 25;
+      }
+      if (card.comboEffect?.kind === 'chain_draw_and_aura') {
+        score += self.cardsPlayedThisTurn.length >= 1 ? 130 : -20;
       }
     }
 
     // Chain Gale Striker
     if (card.comboEffect?.kind === 'chain_atk_boost') {
-      score += ai.cardsPlayedThisTurn.length >= 2 ? 85 : -15;
+      score += self.cardsPlayedThisTurn.length >= 2 ? 150 : -35;
     }
 
-    if (score > bestScore) {
-      bestScore = score;
-      bestAction = { type: 'play_card', handInstanceId: inst.instanceId, slotIndex: chosenSlot };
+    // Risk & Reward Crimson Berserker
+    if (card.comboEffect?.kind === 'self_damage_atk_boost') {
+      score += self.hp >= 1500 ? 115 : 30;
     }
+
+    out.push({
+      action: { type: 'play_card', handInstanceId: inst.instanceId, slotIndex: chosenSlot },
+      score,
+    });
   }
 
-  return bestAction;
+  return out;
 }
 
-function chooseAttackAction(state: GameState): AiAction | null {
-  const ai = state.players.ai;
-  const player = state.players.player;
+function scoreSacrificeCandidates(state: GameState, actorId: PlayerId): ScoredAction[] {
+  const self = state.players[actorId];
+  const out: ScoredAction[] = [];
 
-  const readyAttackers = ai.board.filter(
-    (s) => s.card && s.card.card.type === 'attack' && s.card.canAttack && s.card.frozenTurns === 0
+  // Only consider freeing Slot III if we hold affordable Centerline Spear and Slot III has a weak card
+  const hasCenterSpear = self.hand.some(
+    (c) =>
+      c.card.comboEffect?.kind === 'center_slot_multiplier' &&
+      getCardEffectiveManaCost(state, actorId, c.card) <= self.mana
   );
-  if (readyAttackers.length === 0) return null;
-
-  const valid = getValidAttackTargets(state, 'ai');
-  const totalReadyAtk = readyAttackers.reduce(
-    (sum, s) => sum + getEffectiveAttack(state, 'ai', s.slotIndex),
-    0
-  );
-
-  // Sort attackers from highest ATK to lowest (or smallest first when breaking small shields)
-  const attackersWithAtk = readyAttackers
-    .map((s) => ({
-      slotIndex: s.slotIndex,
-      atk: getEffectiveAttack(state, 'ai', s.slotIndex),
-      hp: s.card!.currentHp,
-    }))
-    .filter((a) => a.atk > 0);
-
-  if (attackersWithAtk.length === 0) return null;
-
-  // Case 1: Guard Rule active — must attack enemy Defense cards
-  if (!valid.canAttackHero && valid.targetSlots.length > 0) {
-    // Try to find an exact/minimal-overkill lethal hit on a Defense card
-    let bestPair: { attackerSlot: SlotIndex; targetSlot: SlotIndex; score: number } | null = null;
-    for (const attacker of attackersWithAtk) {
-      for (const targetSlot of valid.targetSlots) {
-        const defHp = getEffectiveDefense(state, 'player', targetSlot);
-        const kills = attacker.atk >= defHp;
-        const score = kills ? 1000 - (attacker.atk - defHp) : attacker.atk - defHp * 0.2;
-        if (!bestPair || score > bestPair.score) {
-          bestPair = { attackerSlot: attacker.slotIndex, targetSlot, score };
-        }
-      }
-    }
-    if (bestPair) {
-      return {
-        type: 'attack',
-        attackerSlot: bestPair.attackerSlot,
-        target: { kind: 'slot', slotIndex: bestPair.targetSlot },
-      };
-    }
+  const centerCard = self.board[2].card;
+  if (
+    hasCenterSpear &&
+    centerCard &&
+    centerCard.card.id !== 'atk_center_spear' &&
+    centerCard.card.type === 'attack' &&
+    getEffectiveAttack(state, actorId, 2) <= 450
+  ) {
+    out.push({ action: { type: 'sacrifice', slotIndex: 2 }, score: 185 });
   }
 
-  // Case 2: Direct Lethal on Player Hero!
-  if (valid.canAttackHero && totalReadyAtk >= player.hp + player.shield) {
-    return {
-      type: 'attack',
-      attackerSlot: attackersWithAtk[0].slotIndex,
-      target: { kind: 'hero' },
-    };
-  }
-
-  // Case 3: Consider clearing a dangerous Buff or favorable Attack trade
-  const attacker = attackersWithAtk[0];
-  for (const targetSlot of valid.targetSlots) {
-    const enemyCard = player.board[targetSlot].card;
-    if (!enemyCard) continue;
-
-    // Always smash enemy Buff cards if we can destroy them cleanly
-    if (enemyCard.card.type === 'buff' && attacker.atk >= enemyCard.currentHp) {
-      return {
-        type: 'attack',
-        attackerSlot: attacker.slotIndex,
-        target: { kind: 'slot', slotIndex: targetSlot },
-      };
-    }
-
-    // Favorable trade into high-ATK enemy unit if our attacker survives
-    if (enemyCard.card.type === 'attack') {
-      const enemyAtk = getEffectiveAttack(state, 'player', targetSlot);
-      if (attacker.atk >= enemyCard.currentHp && attacker.hp > enemyAtk && enemyAtk >= 500) {
-        return {
-          type: 'attack',
-          attackerSlot: attacker.slotIndex,
-          target: { kind: 'slot', slotIndex: targetSlot },
-        };
-      }
-    }
-  }
-
-  // Default: Attack Enemy Hero directly
-  if (valid.canAttackHero) {
-    return {
-      type: 'attack',
-      attackerSlot: attacker.slotIndex,
-      target: { kind: 'hero' },
-    };
-  }
-
-  return null;
+  return out;
 }
 
-export function chooseNextAiAction(state: GameState): AiAction {
-  if (state.phase !== 'playing' || state.activePlayer !== 'ai') {
+export function chooseNextAiAction(state: GameState, actorId: PlayerId = 'ai'): AiAction {
+  if (state.phase !== 'playing' || state.activePlayer !== actorId) {
     return { type: 'end_turn' };
   }
 
-  // 1. Aero / Terra / Marina / Umbra / Ignis hero skill if impactful
-  const skillAction = chooseHeroSkillAction(state);
-  if (skillAction && state.players.ai.hero.id === 'aero') {
-    // Aero wants to draw & buff BEFORE playing cards or attacking
-    return skillAction;
+  const candidates: ScoredAction[] = [
+    ...scoreAttackCandidates(state, actorId),
+    ...scorePlayCardCandidates(state, actorId),
+    ...scoreHeroSkillCandidates(state, actorId),
+    ...scoreSacrificeCandidates(state, actorId),
+  ];
+
+  if (candidates.length === 0) {
+    return { type: 'end_turn' };
   }
 
-  // 2. Play cards from hand
-  const playAction = choosePlayCardAction(state);
-  if (playAction) {
-    return playAction;
-  }
-
-  // 3. Use hero skill if still available and worthwhile
-  if (skillAction) {
-    return skillAction;
-  }
-
-  // 4. Attack with ready Attack cards
-  const attackAction = chooseAttackAction(state);
-  if (attackAction) {
-    return attackAction;
-  }
-
-  // 5. End turn
-  return { type: 'end_turn' };
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0].action;
 }
 
-export function executeAiAction(state: GameState, action: AiAction): EngineActionResult {
+export function executeAiAction(
+  state: GameState,
+  action: AiAction,
+  actorId: PlayerId = 'ai'
+): EngineActionResult {
   switch (action.type) {
     case 'hero_skill':
-      return resolveHeroActiveSkill(state, 'ai', action.target);
+      return resolveHeroActiveSkill(state, actorId, action.target);
     case 'play_card':
-      return playCard(state, 'ai', action.handInstanceId, action.slotIndex);
+      return playCard(state, actorId, action.handInstanceId, action.slotIndex);
     case 'attack':
-      return resolveAttack(state, 'ai', action.attackerSlot, action.target);
+      return resolveAttack(state, actorId, action.attackerSlot, action.target);
     case 'sacrifice':
-      return sacrificeBoardCard(state, 'ai', action.slotIndex);
+      return sacrificeBoardCard(state, actorId, action.slotIndex);
     case 'end_turn':
       return endTurn(state);
   }
 }
 
-export function runAiFullTurn(initialState: GameState): {
+export function runAiFullTurn(
+  initialState: GameState,
+  actorId: PlayerId = 'ai'
+): {
   state: GameState;
   events: EngineEvent[];
 } {
@@ -472,10 +526,10 @@ export function runAiFullTurn(initialState: GameState): {
   const allEvents: EngineEvent[] = [];
   let safetyCounter = 0;
 
-  while (current.phase === 'playing' && current.activePlayer === 'ai' && safetyCounter < 30) {
+  while (current.phase === 'playing' && current.activePlayer === actorId && safetyCounter < 30) {
     safetyCounter += 1;
-    const action = chooseNextAiAction(current);
-    const result = executeAiAction(current, action);
+    const action = chooseNextAiAction(current, actorId);
+    const result = executeAiAction(current, action, actorId);
     if (!result.ok) {
       const ended = endTurn(current);
       current = ended.state;
