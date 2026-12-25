@@ -414,12 +414,12 @@ function ArenaContent(props: BattleArena3DProps) {
         <group key={`${owner}-${slot.slotIndex}`}>
           {/* 3D Recessed Socket Well + Beveled Raised Metallic Rim (Center III elevated + glowing groove) */}
           <group position={[pos[0], baseElevation, pos[2]]}>
-            {/* Elevated Obsidian Step + Glowing Floor Groove for CENTER x2 (Slot III) */}
+            {/* Elevated Warm Sandstone Step + Glowing Floor Groove for CENTER x2 (Slot III) */}
             {isCenter && (
               <>
                 <mesh position={[0, -0.04, 0]} castShadow receiveShadow>
                   <boxGeometry args={[1.98, 0.08, 2.66]} />
-                  <meshStandardMaterial color="#1a161c" roughness={0.78} metalness={0.28} />
+                  <meshStandardMaterial color="#a68e6e" roughness={0.86} metalness={0.08} />
                 </mesh>
                 {/* Luminous floor groove ringing the base of Center Slot III */}
                 <mesh position={[0, -0.068, 0]}>
@@ -822,16 +822,16 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
           diceZoomActive={props.diceState !== null && props.diceState.phase !== 'ready'}
         />
         <Suspense fallback={null}>
-          <Environment preset="night" environmentIntensity={0.75} />
+          <Environment files="/hdri/twilight.hdr" environmentIntensity={0.5} />
+          <ArenaContent {...props} />
         </Suspense>
-        <ArenaContent {...props} />
         {props.diceState && <DiceRoll3D diceState={props.diceState} />}
         <ArenaVfx3D items={props.vfxItems} impulseBus={props.impulseBus} />
         {/* Desktop-only Selective Bloom + Vignette (disabled on mobile to maintain 60fps) */}
         {!props.isMobile && (
           <EffectComposer multisampling={0}>
             <Bloom mipmapBlur luminanceThreshold={1.0} intensity={0.75} />
-            <Vignette darkness={0.55} />
+            <Vignette darkness={0.62} />
           </EffectComposer>
         )}
       </Canvas>

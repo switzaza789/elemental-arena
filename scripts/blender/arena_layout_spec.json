@@ -1,0 +1,60 @@
+{
+  "$schema_note": "Exact world-space layout for Blender /models/arena_diorama.glb (Right-handed Three.js Y-up, 1 unit = 1 meter; Blender exports Z-up -> Y-up automatically via glTF).",
+  "coordinateSystem": {
+    "upAxis": "Y",
+    "unit": "meters",
+    "boardCenter": [0, 0, 0],
+    "courtyardGroundY": -1.12
+  },
+  "boardDimensions": {
+    "tier1TopSlab": { "width": 13.6, "height": 0.48, "depth": 8.2, "center": [0, -0.24, 0], "yTop": 0.0 },
+    "tier2MidStep": { "width": 14.8, "height": 0.34, "depth": 9.3, "center": [0, -0.62, 0] },
+    "tier3BasePlinth": { "width": 16.2, "height": 0.36, "depth": 10.6, "center": [0, -0.94, 0] },
+    "outerBrassFrameBounds": { "minX": -6.97, "maxX": 6.97, "minZ": -4.26, "maxZ": 4.26 }
+  },
+  "noSpawnSafeZone": {
+    "description": "HARD EXCLUSION ZONE — Do NOT place any diorama meshes, rocks, walls, or overhanging foliage inside these bounds (clears board, both hero pedestals, and camera sightlines).",
+    "boardAndPedestalsAabb": {
+      "minX": -10.4,
+      "maxX": 8.6,
+      "minY": -1.12,
+      "maxY": 6.5,
+      "minZ": -7.2,
+      "maxZ": 6.2
+    },
+    "cameraSightlineCorridor": {
+      "desktopCameraPos": [-1.25, 10.95, 11.45],
+      "desktopLookAt": [-1.05, -0.32, -0.15],
+      "keepClearFrontZAbove": 6.2,
+      "maxForegroundPropHeightY": 0.8
+    }
+  },
+  "cardSlots": {
+    "slotFootprint": { "width": 1.92, "depth": 2.56 },
+    "playerRow": [
+      { "slotIndex": 0, "roman": "I", "position": [-4.36, 0.04, 1.85] },
+      { "slotIndex": 1, "roman": "II", "position": [-2.18, 0.04, 1.85] },
+      { "slotIndex": 2, "roman": "III", "position": [0.0, 0.115, 1.85], "centerMultiplier": true },
+      { "slotIndex": 3, "roman": "IV", "position": [2.18, 0.04, 1.85] },
+      { "slotIndex": 4, "roman": "V", "position": [4.36, 0.04, 1.85] }
+    ],
+    "aiRow": [
+      { "slotIndex": 0, "roman": "I", "position": [-4.36, 0.04, -1.85] },
+      { "slotIndex": 1, "roman": "II", "position": [-2.18, 0.04, -1.85] },
+      { "slotIndex": 2, "roman": "III", "position": [0.0, 0.115, -1.85], "centerMultiplier": true },
+      { "slotIndex": 3, "roman": "IV", "position": [2.18, 0.04, -1.85] },
+      { "slotIndex": 4, "roman": "V", "position": [4.36, 0.04, -1.85] }
+    ]
+  },
+  "heroPedestals": {
+    "playerDesktop": { "position": [-8.35, 0.02, 1.35], "topRadius": 1.38, "baseRadius": 1.68, "height": 1.12 },
+    "playerPortrait": { "position": [-3.85, 0.02, 4.75], "topRadius": 1.38, "baseRadius": 1.68, "height": 1.12 },
+    "ai": { "position": [0.0, 0.02, -5.12], "topRadius": 1.32, "baseRadius": 1.6, "height": 1.12 }
+  },
+  "recommendedDioramaZones": {
+    "northBackdrop": { "xRange": [-15, 15], "zRange": [-14, -7.8], "baseY": -1.12 },
+    "westFlank": { "xRange": [-16, -10.8], "zRange": [-8, 6], "baseY": -1.12 },
+    "eastFlank": { "xRange": [9.0, 16], "zRange": [-8, 6], "baseY": -1.12 },
+    "southCornersOnly": { "leftX": [-15, -9], "rightX": [9, 15], "zRange": [6.5, 10], "baseY": -1.12, "maxY": 0.8 }
+  }
+}
