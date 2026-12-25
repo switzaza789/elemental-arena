@@ -20,6 +20,7 @@ import {
   canPlayCard,
   chooseNextAiAction,
   createInitialGameState,
+  dispatchAction,
   endTurn,
   executeAiAction,
   getCardDisplayedHp,
@@ -28,15 +29,13 @@ import {
   getEffectiveDefense,
   getValidAttackTargets,
   hasDefenseGuard,
-  playCard,
-  resolveAttack,
-  resolveHeroActiveSkill,
-  sacrificeBoardCard,
   type CombatTarget,
   type ElementalVfxKind,
   type EngineActionResult,
   type EngineEvent,
+  type GameAction,
 } from '../../engine';
+import type { PvpClient } from '../../net/pvpClient';
 import {
   BattleArena3D,
   getHeroWorldPosition,
@@ -65,10 +64,19 @@ import { DeckTrackerModal } from '../ui/DeckTrackerModal';
 import { GuideCodexModal } from '../ui/GuideCodexModal';
 import { evaluateHandCardCombo, getSynergyPartners } from '../../utils/comboAssistant';
 
+export interface PvpMatchSession {
+  roomCode: string;
+  seat: PlayerId;
+  initialState: GameState;
+  turnDeadlineMs: number;
+  client: PvpClient;
+}
+
 interface BattleScreenProps {
   playerHeroId: HeroId;
   aiHeroId: HeroId;
   playerEquipment?: HeroEquipmentSelection;
+  pvpSession?: PvpMatchSession;
   onExitToHeroSelect: () => void;
 }
 
@@ -91,9 +99,11 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   playerHeroId,
   aiHeroId,
   playerEquipment,
+  pvpSession,
   onExitToHeroSelect,
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const isPvp = Boolean(pvpSession);
 
   // Responsive mobile viewport tracking
   const [isMobile, setIsMobile] = useState<boolean>(() =>
@@ -106,18 +116,33 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Pre-match 3D Dice Roll state (determines who starts Turn 1; 2nd player gets +1 opening card!)
-  const [diceState, setDiceState] = useState<DiceRollState | null>({
-    phase: 'ready',
-    playerRoll: 1,
-    aiRoll: 1,
-    rollSeed: 0,
-    winner: null,
-  });
+  // Pre-match 3D Dice Roll state (skipped in PvP where server rolled starter)
+  const [diceState, setDiceState] = useState<DiceRollState | null>(() =>
+    pvpSession
+      ? null
+      : {
+          phase: 'ready',
+          playerRoll: 1,
+          aiRoll: 1,
+          rollSeed: 0,
+          winner: null,
+        }
+  );
 
   const [gameState, setGameState] = useState<GameState>(() =>
-    createInitialGameState(playerHeroId, aiHeroId, Math.random, 'player', false)
+    pvpSession
+      ? pvpSession.initialState
+      : createInitialGameState(playerHeroId, aiHeroId, Math.random, 'player', false)
   );
+  const [pvpTurnDeadlineMs, setPvpTurnDeadlineMs] = useState<number>(
+    () => pvpSession?.turnDeadlineMs ?? 0
+  );
+  const [pvpSecondsLeft, setPvpSecondsLeft] = useState<number>(45);
+  const [pvpOpponentConnected, setPvpOpponentConnected] = useState<boolean>(true);
+  const gameStateRef = useRef<GameState>(gameState);
+  useEffect(() => {
+    gameStateRef.current = gameState;
+  }, [gameState]);
   const [selectedHandId, setSelectedHandId] = useState<string | null>(null);
   const [hoveredHandId, setHoveredHandId] = useState<string | null>(null);
   const [selectedAttackerSlot, setSelectedAttackerSlot] = useState<SlotIndex | null>(null);
@@ -495,9 +520,40 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     [commitWithTwoBeatSync, flashError, gameState]
   );
 
-  // Paced AI turn runner (paused while pre-match dice roll or strike impact flight is active!)
+  // PvP live WebSocket subscription + 45s turn countdown ticker
+  useEffect(() => {
+    if (!pvpSession) return;
+    const unsub = pvpSession.client.subscribe((msg) => {
+      if (msg.type === 'STATE_SYNC') {
+        setPvpTurnDeadlineMs(msg.turnDeadlineMs);
+        setPvpOpponentConnected(msg.opponentConnected);
+        commitWithTwoBeatSync(gameStateRef.current, msg.state, msg.events);
+      } else if (msg.type === 'OPPONENT_STATUS') {
+        setPvpOpponentConnected(msg.connected);
+        if (!msg.connected) {
+          flashError('คู่ต่อสู้หลุดการเชื่อมต่อ — รอ Reconnect ภายใน 30 วิ...');
+        }
+      } else if (msg.type === 'ERROR') {
+        flashError(msg.message);
+      }
+    });
+    return unsub;
+  }, [pvpSession, commitWithTwoBeatSync, flashError]);
+
+  useEffect(() => {
+    if (!isPvp || !pvpTurnDeadlineMs) return;
+    const tick = () => {
+      setPvpSecondsLeft(Math.max(0, Math.ceil((pvpTurnDeadlineMs - Date.now()) / 1000)));
+    };
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [isPvp, pvpTurnDeadlineMs]);
+
+  // Paced AI turn runner (disabled in PvP mode)
   useEffect(() => {
     if (
+      isPvp ||
       isDiceActive ||
       pendingImpact ||
       gameState.phase !== 'playing' ||
@@ -525,7 +581,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     }, 680);
 
     return () => window.clearTimeout(timer);
-  }, [isDiceActive, pendingImpact, gameState, commitWithTwoBeatSync]);
+  }, [isPvp, isDiceActive, pendingImpact, gameState, commitWithTwoBeatSync]);
 
   useEffect(() => {
     return () => {
@@ -643,10 +699,25 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     setSelectedHandId(instanceId);
   };
 
+  const sendOrApplyPlayerAction = useCallback(
+    (action: GameAction): boolean => {
+      if (pvpSession) {
+        pvpSession.client.sendAction(action);
+        return true;
+      }
+      return applyEngineResult(dispatchAction(gameState, 'player', action));
+    },
+    [pvpSession, applyEngineResult, gameState]
+  );
+
   const handleCastInstantCard = () => {
     if (!selectedHandInst) return;
-    const res = playCard(gameState, 'player', selectedHandInst.instanceId);
-    if (applyEngineResult(res)) {
+    if (
+      sendOrApplyPlayerAction({
+        type: 'PLAY_CARD',
+        handInstanceId: selectedHandInst.instanceId,
+      })
+    ) {
       if (gameState.turnNumber === 1) {
         setTurn1PlayedCard(true);
         setTurn1Attacked(true);
@@ -657,10 +728,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
   const handlePlaceOnSlot = (slotIndex: SlotIndex) => {
     if (!selectedHandInst || !isPlayerTurn) return;
-    const res = playCard(gameState, 'player', selectedHandInst.instanceId, slotIndex);
-    if (applyEngineResult(res)) {
-      const hasBanner = res.events.some((e) => e.kind === 'banner');
-      soundManager.play('card_play', 0.85, () => sfx.playCardSlam(hasBanner));
+    if (
+      sendOrApplyPlayerAction({
+        type: 'PLAY_CARD',
+        handInstanceId: selectedHandInst.instanceId,
+        slotIndex,
+      })
+    ) {
+      soundManager.play('card_play', 0.85, () => sfx.playCardSlam(false));
       if (gameState.turnNumber === 1) setTurn1PlayedCard(true);
       clearSelection();
     }
@@ -681,16 +756,20 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   const handleTargetEnemy = (target: CombatTarget) => {
     if (!isPlayerTurn) return;
     if (skillTargeting) {
-      const res = resolveHeroActiveSkill(gameState, 'player', target);
-      if (applyEngineResult(res)) {
+      if (sendOrApplyPlayerAction({ type: 'USE_SKILL', target })) {
         if (gameState.turnNumber === 1) setTurn1Attacked(true);
         clearSelection();
       }
       return;
     }
     if (selectedAttackerSlot !== null) {
-      const res = resolveAttack(gameState, 'player', selectedAttackerSlot, target);
-      if (applyEngineResult(res)) {
+      if (
+        sendOrApplyPlayerAction({
+          type: 'ATTACK',
+          attackerSlot: selectedAttackerSlot,
+          target,
+        })
+      ) {
         if (gameState.turnNumber === 1) setTurn1Attacked(true);
         clearSelection();
       }
@@ -711,13 +790,13 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
     const targetType = player.hero.activeTargetType;
     if (targetType === 'none') {
-      applyEngineResult(resolveHeroActiveSkill(gameState, 'player'));
+      sendOrApplyPlayerAction({ type: 'USE_SKILL' });
       return;
     }
     if (targetType === 'enemy_attack_card_optional') {
       const hasEnemyAtk = ai.board.some((s) => s.card?.card.type === 'attack');
       if (!hasEnemyAtk) {
-        applyEngineResult(resolveHeroActiveSkill(gameState, 'player'));
+        sendOrApplyPlayerAction({ type: 'USE_SKILL' });
         return;
       }
       setSkillTargeting(true);
@@ -726,7 +805,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     if (targetType === 'enemy_buff_card_optional') {
       const hasEnemyBuff = ai.board.some((s) => s.card?.card.type === 'buff');
       if (!hasEnemyBuff) {
-        applyEngineResult(resolveHeroActiveSkill(gameState, 'player'));
+        sendOrApplyPlayerAction({ type: 'USE_SKILL' });
         return;
       }
       setSkillTargeting(true);
@@ -737,8 +816,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
   const handleSacrificeSlot = (slotIndex: SlotIndex) => {
     if (!isPlayerTurn) return;
-    const res = sacrificeBoardCard(gameState, 'player', slotIndex);
-    if (applyEngineResult(res)) {
+    if (sendOrApplyPlayerAction({ type: 'DISCARD_SLOT', slotIndex })) {
       soundManager.play('ui_click', 0.6, () => sfx.playCardSelect());
       if (selectedAttackerSlot === slotIndex) setSelectedAttackerSlot(null);
       setHoveredBoardInfo(null);
@@ -752,7 +830,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     clearSelection();
     sfx.playEndTurn();
     if (gameState.turnNumber === 1) setTurn1Ended(true);
-    applyEngineResult(endTurn(gameState));
+    sendOrApplyPlayerAction({ type: 'END_TURN' });
   };
 
   const handleRematch = () => {
@@ -943,6 +1021,18 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           />
 
           <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+            {isPvp && pvpSession && (
+              <span
+                className={`obsidian-panel font-display whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wider ${
+                  pvpSecondsLeft <= 10
+                    ? 'border-rose-500 text-rose-300'
+                    : 'border-[#38bdf8]/60 text-[#bae6fd]'
+                }`}
+              >
+                ห้อง {pvpSession.roomCode} • {pvpSecondsLeft}s
+                {!pvpOpponentConnected ? ' (รอเพื่อน)' : ''}
+              </span>
+            )}
             {!isDiceActive && !isMobile && (
               <span
                 className={`obsidian-panel font-display whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold tracking-wider ${
@@ -951,7 +1041,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                     : 'text-[#fda4af] border-[#f43f5e]/60'
                 }`}
               >
-                T{gameState.turnNumber} • {isPlayerTurn ? 'YOUR TURN' : 'AI'}
+                T{gameState.turnNumber} • {isPlayerTurn ? 'YOUR TURN' : isPvp ? 'OPPONENT' : 'AI'}
               </span>
             )}
 

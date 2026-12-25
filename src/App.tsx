@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BattleScreen } from './components/screens/BattleScreen';
+import { BattleScreen, type PvpMatchSession } from './components/screens/BattleScreen';
 import { HeroSelectScreen } from './components/screens/HeroSelectScreen';
 import type { HeroEquipmentSelection } from './data/equipment';
 import type { HeroId } from './types/game';
@@ -8,6 +8,7 @@ interface MatchConfig {
   playerHeroId: HeroId;
   aiHeroId: HeroId;
   playerEquipment: HeroEquipmentSelection;
+  pvpSession?: PvpMatchSession;
 }
 
 export default function App() {
@@ -19,6 +20,14 @@ export default function App() {
         onStartGame={(playerHeroId, aiHeroId, playerEquipment) =>
           setMatch({ playerHeroId, aiHeroId, playerEquipment })
         }
+        onStartPvp={(pvpSession, playerEquipment) =>
+          setMatch({
+            playerHeroId: pvpSession.initialState.players.player.hero.id,
+            aiHeroId: pvpSession.initialState.players.ai.hero.id,
+            playerEquipment,
+            pvpSession,
+          })
+        }
       />
     );
   }
@@ -28,7 +37,11 @@ export default function App() {
       playerHeroId={match.playerHeroId}
       aiHeroId={match.aiHeroId}
       playerEquipment={match.playerEquipment}
-      onExitToHeroSelect={() => setMatch(null)}
+      pvpSession={match.pvpSession}
+      onExitToHeroSelect={() => {
+        match.pvpSession?.client.close();
+        setMatch(null);
+      }}
     />
   );
 }

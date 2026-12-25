@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: elemental-arena-pvp-server
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm run server:start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production

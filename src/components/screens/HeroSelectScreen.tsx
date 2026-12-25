@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { HelpCircle, Shield, Sparkles, Swords, Zap } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { HelpCircle, Shield, Sparkles, Swords, Users, Zap } from 'lucide-react';
 import { GuideCodexModal } from '../ui/GuideCodexModal';
 import { sfx } from '../../audio/sfxEngine';
 import { soundManager } from '../../utils/soundManager';
+import { PvpClient } from '../../net/pvpClient';
+import type { PvpMatchSession } from './BattleScreen';
 import {
   ALL_WEAPONS,
   DEFAULT_HERO_EQUIPMENT,
@@ -21,6 +23,7 @@ interface HeroSelectScreenProps {
     aiHeroId: HeroId,
     playerEquipment: HeroEquipmentSelection
   ) => void;
+  onStartPvp?: (session: PvpMatchSession, playerEquipment: HeroEquipmentSelection) => void;
 }
 
 const HERO_HOLO_PRESET: Record<HeroId, HoloPreset> = {
@@ -31,9 +34,16 @@ const HERO_HOLO_PRESET: Record<HeroId, HoloPreset> = {
   umbra: 'cosmos',
 };
 
-export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame }) => {
+export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame, onStartPvp }) => {
   const [selectedHeroId, setSelectedHeroId] = useState<HeroId>('ignis');
   const [aiHeroChoice, setAiHeroChoice] = useState<HeroId | 'random'>('random');
+  const [playMode, setPlayMode] = useState<'ai' | 'pvp'>('ai');
+  const [roomCodeInput, setRoomCodeInput] = useState('');
+  const [waitingRoomCode, setWaitingRoomCode] = useState<string | null>(null);
+  const [pvpError, setPvpError] = useState<string | null>(null);
+  const [pvpBusy, setPvpBusy] = useState(false);
+  const pvpClientRef = useRef<PvpClient | null>(null);
+  const equipmentRef = useRef<HeroEquipmentSelection>(DEFAULT_HERO_EQUIPMENT.ignis);
   const [equipmentByHero, setEquipmentByHero] = useState<Record<HeroId, HeroEquipmentSelection>>(
     () => ({
       ignis: { ...DEFAULT_HERO_EQUIPMENT.ignis },
@@ -51,6 +61,77 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame 
   const selectedHero: Hero = HEROES.find((h) => h.id === selectedHeroId) ?? HEROES[0];
   const activeEquipment = equipmentByHero[selectedHeroId];
   const heroSkins = getSkinsForHero(selectedHeroId);
+
+  useEffect(() => {
+    equipmentRef.current = activeEquipment;
+  }, [activeEquipment]);
+
+  useEffect(() => {
+    return () => {
+      // Do not close client if handed off to BattleScreen; only close if still waiting in lobby
+      if (waitingRoomCode && pvpClientRef.current) {
+        pvpClientRef.current.close();
+        pvpClientRef.current = null;
+      }
+    };
+  }, [waitingRoomCode]);
+
+  const cancelPvpWaiting = () => {
+    pvpClientRef.current?.close();
+    pvpClientRef.current = null;
+    setWaitingRoomCode(null);
+    setPvpBusy(false);
+    setPvpError(null);
+  };
+
+  const startPvpClient = (action: 'create' | 'join') => {
+    if (!onStartPvp) return;
+    setPvpError(null);
+    setPvpBusy(true);
+    pvpClientRef.current?.close();
+    const client = new PvpClient();
+    pvpClientRef.current = client;
+
+    client.subscribe((msg) => {
+      if (msg.type === 'ROOM_CREATED') {
+        setWaitingRoomCode(msg.roomCode);
+        setPvpBusy(false);
+      } else if (msg.type === 'ERROR') {
+        setPvpError(msg.message);
+        setPvpBusy(false);
+        setWaitingRoomCode(null);
+      } else if (msg.type === 'STATE_SYNC') {
+        const handedClient = pvpClientRef.current;
+        pvpClientRef.current = null;
+        setWaitingRoomCode(null);
+        setPvpBusy(false);
+        if (handedClient) {
+          onStartPvp(
+            {
+              roomCode: msg.roomCode,
+              seat: msg.seat,
+              initialState: msg.state,
+              turnDeadlineMs: msg.turnDeadlineMs,
+              client: handedClient,
+            },
+            equipmentRef.current
+          );
+        }
+      }
+    });
+
+    const promise =
+      action === 'create'
+        ? client.createRoom(selectedHeroId)
+        : client.joinRoom(roomCodeInput.trim(), selectedHeroId);
+
+    promise.catch((err: unknown) => {
+      setPvpError(err instanceof Error ? err.message : 'เชื่อมต่อเซิร์ฟเวอร์ PvP ไม่สำเร็จ');
+      setPvpBusy(false);
+      client.close();
+      pvpClientRef.current = null;
+    });
+  };
 
   const handleSelectSkin = (skinId: string) => {
     soundManager.play('ui_click', 0.6, () => sfx.playCardSelect());
@@ -281,46 +362,133 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame 
             </div>
           </div>
 
-          {/* AI Opponent Picker + Start Battle Button */}
+          {/* Mode Toggle (vs AI / PvP 1v1) + Controls */}
           <div className="flex flex-col gap-3 border-t border-[#c89b3c]/25 pt-3.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-semibold text-[#b8a582]">คู่ต่อสู้ AI:</span>
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setAiHeroChoice('random')}
-                className={`cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                  aiHeroChoice === 'random'
+                onClick={() => {
+                  cancelPvpWaiting();
+                  setPlayMode('ai');
+                }}
+                className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border py-1.5 text-xs font-bold transition-colors ${
+                  playMode === 'ai'
                     ? 'border-[#e5bd66] bg-[#362810] text-[#fae3a8]'
                     : 'border-[#3a3228] bg-[#110e12] text-[#a6987d] hover:text-[#ece5d5]'
                 }`}
               >
-                สุ่มธาตุ
+                <Swords className="h-3.5 w-3.5" /> ดวล vs AI
               </button>
-              {HEROES.map((h) => (
-                <button
-                  key={h.id}
-                  type="button"
-                  onClick={() => setAiHeroChoice(h.id)}
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
-                    aiHeroChoice === h.id
-                      ? 'border-[#f43f5e] bg-[#3b1218] text-[#fecdd3]'
-                      : 'border-[#3a3228] bg-[#110e12] text-[#a6987d] hover:text-[#ece5d5]'
-                  }`}
-                >
-                  <ElementSigil element={h.element} className="h-3 w-3" />
-                  {h.name}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => setPlayMode('pvp')}
+                className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border py-1.5 text-xs font-bold transition-colors ${
+                  playMode === 'pvp'
+                    ? 'border-[#38bdf8] bg-[#0b2a40] text-[#bae6fd]'
+                    : 'border-[#3a3228] bg-[#110e12] text-[#a6987d] hover:text-[#ece5d5]'
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" /> PvP 1v1 (ห้องส่วนตัว)
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleLaunch}
-              className="brass-button font-serif-th inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm sm:text-base font-extrabold tracking-wide transition-transform hover:scale-[1.01] active:scale-[0.98]"
-            >
-              <Swords className="h-5 w-5" />
-              ทอยลูกเต๋า &amp; เข้าสู่สมรภูมิ 3D
-            </button>
+            {playMode === 'ai' ? (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-xs font-semibold text-[#b8a582]">คู่ต่อสู้ AI:</span>
+                  <button
+                    type="button"
+                    onClick={() => setAiHeroChoice('random')}
+                    className={`cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                      aiHeroChoice === 'random'
+                        ? 'border-[#e5bd66] bg-[#362810] text-[#fae3a8]'
+                        : 'border-[#3a3228] bg-[#110e12] text-[#a6987d] hover:text-[#ece5d5]'
+                    }`}
+                  >
+                    สุ่มธาตุ
+                  </button>
+                  {HEROES.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => setAiHeroChoice(h.id)}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                        aiHeroChoice === h.id
+                          ? 'border-[#f43f5e] bg-[#3b1218] text-[#fecdd3]'
+                          : 'border-[#3a3228] bg-[#110e12] text-[#a6987d] hover:text-[#ece5d5]'
+                      }`}
+                    >
+                      <ElementSigil element={h.element} className="h-3 w-3" />
+                      {h.name}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleLaunch}
+                  className="brass-button font-serif-th inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-6 py-3 text-sm sm:text-base font-extrabold tracking-wide transition-transform hover:scale-[1.01] active:scale-[0.98]"
+                >
+                  <Swords className="h-5 w-5" />
+                  ทอยลูกเต๋า &amp; เข้าสู่สมรภูมิ 3D
+                </button>
+              </>
+            ) : waitingRoomCode ? (
+              <div className="rounded-xl border border-[#38bdf8]/60 bg-[#0b2030]/90 p-3 text-center">
+                <div className="text-xs text-[#93c5fd]">ส่งรหัสห้อง 4 หลักนี้ให้เพื่อน</div>
+                <div className="font-display mt-1 text-3xl font-black tracking-[0.25em] text-[#f5dc95]">
+                  {waitingRoomCode}
+                </div>
+                <div className="mt-1 text-[11px] text-[#cbd5e1]">กำลังรอผู้เล่นคนที่ 2 เข้าร่วม...</div>
+                <button
+                  type="button"
+                  onClick={cancelPvpWaiting}
+                  className="mt-2.5 cursor-pointer rounded-lg border border-rose-500/60 bg-[#2d1016] px-3 py-1 text-xs font-bold text-rose-200 hover:bg-rose-700 hover:text-white"
+                >
+                  ยกเลิกห้อง
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {pvpError && (
+                  <div className="rounded-lg border border-rose-500/70 bg-[#2f0f15] px-3 py-1.5 text-xs font-semibold text-rose-200">
+                    {pvpError}
+                  </div>
+                )}
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    disabled={pvpBusy}
+                    onClick={() => startPvpClient('create')}
+                    className="brass-button font-serif-th flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold disabled:opacity-50"
+                  >
+                    {pvpBusy ? 'กำลังเชื่อมต่อ...' : 'สร้างห้อง 4 หลัก'}
+                  </button>
+                  <div className="flex flex-1 gap-1.5">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={roomCodeInput}
+                      onChange={(e) =>
+                        setRoomCodeInput(e.target.value.replace(/\D/g, '').slice(0, 4))
+                      }
+                      placeholder="รหัส 4 หลัก"
+                      aria-label="กรอกรหัสห้อง 4 หลัก"
+                      className="w-full rounded-xl border border-[#c89b3c]/50 bg-[#0f0c12] px-3 py-2 text-center font-display text-sm font-bold tracking-widest text-[#f5e7c4] placeholder:text-[#6f6350] focus:border-[#38bdf8] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={pvpBusy || roomCodeInput.length !== 4}
+                      onClick={() => startPvpClient('join')}
+                      className="cursor-pointer rounded-xl border border-[#38bdf8]/70 bg-[#0c3048] px-3.5 py-2 text-xs font-extrabold text-[#e0f2fe] hover:bg-[#0e4060] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      เข้าร่วม
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </section>
       </main>

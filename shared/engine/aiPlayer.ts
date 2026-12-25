@@ -166,7 +166,8 @@ function scoreHeroSkillCandidates(state: GameState, actorId: PlayerId): ScoredAc
     case 'gain_hero_shield': {
       const oppThreat = opp.board.reduce(
         (sum, s) =>
-          sum + (s.card?.card.type === 'attack' ? getEffectiveAttack(state, oppId, s.slotIndex) : 0),
+          sum +
+          (s.card?.card.type === 'attack' ? getEffectiveAttack(state, oppId, s.slotIndex) : 0),
         0
       );
       if (self.shield < 700 || self.hp < 2400 || oppThreat >= 700) {
