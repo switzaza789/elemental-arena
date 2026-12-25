@@ -35,8 +35,7 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
   const [showSkillTip, setShowSkillTip] = useState(false);
 
   const hpPercent = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
-  const hpFill =
-    hpPercent > 50 ? '#279e65' : hpPercent > 25 ? '#d18e28' : '#c93838';
+  const hpFill = hpPercent > 50 ? '#279e65' : hpPercent > 25 ? '#d18e28' : '#c93838';
 
   const hasEnoughMana = player.mana >= player.hero.activeManaCost;
   const skillStatus = !isActiveTurn
@@ -99,7 +98,10 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
                 className="flex h-full w-full items-center justify-center"
                 style={{ color: player.hero.accentColor }}
               >
-                <ElementSigil element={player.hero.element} className={compact ? 'h-5 w-5' : 'h-6 w-6'} />
+                <ElementSigil
+                  element={player.hero.element}
+                  className={compact ? 'h-5 w-5' : 'h-6 w-6'}
+                />
               </div>
             )}
 
@@ -138,12 +140,12 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
         <div className={compact ? 'min-w-[144px]' : 'min-w-[180px] sm:min-w-[220px]'}>
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1">
-              <span className={`font-display font-extrabold tracking-wide text-[#f4ecda] ${compact ? 'text-xs' : 'text-sm'}`}>
+              <span
+                className={`font-display font-extrabold tracking-wide text-[#f4ecda] ${compact ? 'text-xs' : 'text-sm'}`}
+              >
                 {player.hero.name}
               </span>
-              <span className="text-[10px] font-medium text-[#b5a383]">
-                {isSelf ? 'คุณ' : 'AI'}
-              </span>
+              <span className="text-[10px] font-medium text-[#b5a383]">{isSelf ? 'คุณ' : 'AI'}</span>
             </div>
 
             <div className="flex items-center gap-1">
@@ -175,7 +177,9 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
                 <span className="inline-flex items-center gap-0.5 text-[10px] text-[#b8a789] tabular-nums">
                   <Layers className="h-2.5 w-2.5 text-[#c89b3c]" />
                   {player.deck.length}
-                  {!isSelf && !compact && <span className="text-[#8a7c64]">/ มือ {player.hand.length}</span>}
+                  {!isSelf && !compact && (
+                    <span className="text-[#8a7c64]">/ มือ {player.hand.length}</span>
+                  )}
                 </span>
               )}
             </div>
@@ -183,12 +187,16 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
 
           {/* HP Gauge + Shield */}
           <div className="mt-1 flex items-center gap-1">
-            <div className={`relative flex-1 overflow-hidden rounded-full border border-[#c89b3c]/40 bg-[#0c0a0d] ${compact ? 'h-3.5' : 'h-4'}`}>
+            <div
+              className={`relative flex-1 overflow-hidden rounded-full border border-[#c89b3c]/40 bg-[#0c0a0d] ${compact ? 'h-3.5' : 'h-4'}`}
+            >
               <div
                 className="h-full transition-all duration-300"
                 style={{ width: `${hpPercent}%`, backgroundColor: hpFill }}
               />
-              <span className={`font-display absolute inset-0 flex items-center justify-center font-extrabold tabular-nums text-white drop-shadow ${compact ? 'text-[9.5px]' : 'text-[10.5px]'}`}>
+              <span
+                className={`font-display absolute inset-0 flex items-center justify-center font-extrabold tabular-nums text-white drop-shadow ${compact ? 'text-[9.5px]' : 'text-[10.5px]'}`}
+              >
                 {player.hp.toLocaleString()} / {player.maxHp.toLocaleString()}
               </span>
             </div>
@@ -267,7 +275,9 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
                   : 'cursor-not-allowed border-[#3d352a] bg-[#141115]/90 text-[#6e6456]'
             }`}
           >
-            <Sparkles className={compact ? 'h-3.5 w-3.5 text-[#e5bd66]' : 'h-4 w-4 text-[#e5bd66]'} />
+            <Sparkles
+              className={compact ? 'h-3.5 w-3.5 text-[#e5bd66]' : 'h-4 w-4 text-[#e5bd66]'}
+            />
             <span className="mt-0.5 max-w-[46px] truncate text-[8.5px] font-bold leading-tight">
               {skillTargetingActive ? 'ยกเลิก' : 'สกิล'}
             </span>

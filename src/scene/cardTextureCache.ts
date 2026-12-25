@@ -342,7 +342,10 @@ export function drawCardFaceToCanvas(
   }
 }
 
-const CARD_FACE_TEXTURE_CACHE = new Map<string, { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture }>();
+const CARD_FACE_TEXTURE_CACHE = new Map<
+  string,
+  { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture }
+>();
 
 /**
  * Returns a globally cached 512x720 CanvasTexture for the exact card visual state

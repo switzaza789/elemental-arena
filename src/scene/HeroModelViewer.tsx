@@ -340,11 +340,7 @@ function HeroModelViewerInner({
             rotation[1],
             rotation[2] + Math.sin(he * 52) * 0.04 * (1 - he / 0.32)
           );
-          rootRef.current.position.set(
-            position[0],
-            position[1],
-            position[2] - recoil * 0.24
-          );
+          rootRef.current.position.set(position[0], position[1], position[2] - recoil * 0.24);
         } else {
           rootRef.current.rotation.set(rotation[0], rotation[1], rotation[2]);
           rootRef.current.position.set(position[0], position[1], position[2]);

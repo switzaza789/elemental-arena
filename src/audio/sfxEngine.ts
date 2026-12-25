@@ -16,7 +16,8 @@ class SfxEngine {
     if (this.muted || typeof window === 'undefined') return null;
     if (!this.ctx) {
       const AudioCtx =
-        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
@@ -129,8 +130,24 @@ class SfxEngine {
     // Blade slash swoosh
     this.playNoiseBurst(ctx, 0.16, 2600, 'bandpass', 0.2);
     // Impact punch
-    this.playTone(ctx, 'sawtooth', heavy ? 180 : 220, 42, heavy ? 0.36 : 0.22, heavy ? 0.28 : 0.18, 0.05);
-    this.playTone(ctx, 'sine', heavy ? 95 : 120, 28, heavy ? 0.45 : 0.26, heavy ? 0.38 : 0.24, 0.05);
+    this.playTone(
+      ctx,
+      'sawtooth',
+      heavy ? 180 : 220,
+      42,
+      heavy ? 0.36 : 0.22,
+      heavy ? 0.28 : 0.18,
+      0.05
+    );
+    this.playTone(
+      ctx,
+      'sine',
+      heavy ? 95 : 120,
+      28,
+      heavy ? 0.45 : 0.26,
+      heavy ? 0.38 : 0.24,
+      0.05
+    );
     if (heavy) {
       this.playNoiseBurst(ctx, 0.35, 520, 'lowpass', 0.3, 0.06);
     }

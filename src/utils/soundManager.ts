@@ -1,10 +1,5 @@
 export type SoundKey =
-  | 'card_play'
-  | 'cast_whoosh'
-  | 'hit_heavy'
-  | 'shield_block'
-  | 'combo_trigger'
-  | 'ui_click';
+  'card_play' | 'cast_whoosh' | 'hit_heavy' | 'shield_block' | 'combo_trigger' | 'ui_click';
 
 const SOUND_URLS: Record<SoundKey, string> = {
   card_play: '/sfx/card_play.mp3',

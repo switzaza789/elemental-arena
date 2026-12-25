@@ -129,7 +129,7 @@ export const BattleCard: React.FC<BattleCardProps> = ({
     card.type === 'attack' && effectiveAtk !== undefined && effectiveAtk < card.atk;
   const hpShown =
     displayedHp ??
-    (card.type === 'defense' ? effectiveDef ?? card.def : boardCard?.currentHp ?? card.hp);
+    (card.type === 'defense' ? (effectiveDef ?? card.def) : (boardCard?.currentHp ?? card.hp));
 
   const isFrozen = (boardCard?.frozenTurns ?? 0) > 0;
   const isInspect = variant === 'inspect';
@@ -322,11 +322,7 @@ export const BattleCard: React.FC<BattleCardProps> = ({
             <>
               <span
                 className={`font-display inline-flex items-center gap-1 font-extrabold tabular-nums ${
-                  atkBuffed
-                    ? 'text-[#6ee7b7]'
-                    : atkDebuffed
-                      ? 'text-[#fb923c]'
-                      : 'text-[#f2796a]'
+                  atkBuffed ? 'text-[#6ee7b7]' : atkDebuffed ? 'text-[#fb923c]' : 'text-[#f2796a]'
                 }`}
               >
                 <Swords className={isInspect ? 'h-4 w-4' : 'h-3.5 w-3.5'} />

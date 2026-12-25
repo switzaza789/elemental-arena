@@ -21,20 +21,12 @@ export type CardType = 'attack' | 'defense' | 'buff' | 'trap';
 export type CardRarity = 'common' | 'rare' | 'finisher';
 
 export type ComboArchetype =
-  | 'none'
-  | 'positional'
-  | 'sacrifice'
-  | 'chain'
-  | 'trap_synergy'
-  | 'risk_reward';
+  'none' | 'positional' | 'sacrifice' | 'chain' | 'trap_synergy' | 'risk_reward';
 
 export type SlotIndex = 0 | 1 | 2 | 3 | 4;
 
 export type HeroActiveTargetType =
-  | 'none'
-  | 'enemy_card_or_hero'
-  | 'enemy_attack_card_optional'
-  | 'enemy_buff_card_optional';
+  'none' | 'enemy_card_or_hero' | 'enemy_attack_card_optional' | 'enemy_buff_card_optional';
 
 export type HeroPassiveEffect =
   | { kind: 'ally_attack_atk_bonus'; amount: number }
@@ -108,7 +100,12 @@ export type ComboEffect =
       drawCards: number;
       allyAtkAura: number;
     }
-  | { archetype: 'risk_reward'; kind: 'self_damage_atk_boost'; selfDamage: number; bonusAtk: number }
+  | {
+      archetype: 'risk_reward';
+      kind: 'self_damage_atk_boost';
+      selfDamage: number;
+      bonusAtk: number;
+    }
   | {
       archetype: 'risk_reward';
       kind: 'self_damage_hero_shield';
@@ -193,13 +190,7 @@ export interface PlayerState {
 }
 
 export type CombatLogCategory =
-  | 'system'
-  | 'play'
-  | 'combat'
-  | 'combo'
-  | 'trap'
-  | 'skill'
-  | 'sacrifice';
+  'system' | 'play' | 'combat' | 'combo' | 'trap' | 'skill' | 'sacrifice';
 
 export interface CombatLogEntry {
   id: string;

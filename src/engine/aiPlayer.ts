@@ -21,11 +21,7 @@ export type AiAction =
   | { type: 'sacrifice'; slotIndex: SlotIndex }
   | { type: 'end_turn' };
 
-function chooseBestSlotForCard(
-  state: GameState,
-  card: Card,
-  emptySlots: SlotIndex[]
-): SlotIndex {
+function chooseBestSlotForCard(state: GameState, card: Card, emptySlots: SlotIndex[]): SlotIndex {
   const board = state.players.ai.board;
   let bestSlot = emptySlots[0];
   let bestScore = -9999;
@@ -183,20 +179,18 @@ function choosePlayCardAction(state: GameState): AiAction | null {
   const emptySlots = getEmptySlots(state, 'ai');
 
   const hasDefenseOnBoard = ai.board.some((s) => s.card?.card.type === 'defense');
-  const hasTrapOnBoard = ai.board.some(
-    (s) => s.card?.card.type === 'trap' && s.card.isFaceDown
-  );
+  const hasTrapOnBoard = ai.board.some((s) => s.card?.card.type === 'trap' && s.card.isFaceDown);
   const totalOwnDef = ai.board.reduce(
-    (sum, s) => sum + (s.card?.card.type === 'defense' ? getEffectiveDefense(state, 'ai', s.slotIndex) : 0),
+    (sum, s) =>
+      sum + (s.card?.card.type === 'defense' ? getEffectiveDefense(state, 'ai', s.slotIndex) : 0),
     0
   );
   const holdsShadowAssassin = ai.hand.some((c) => c.card.id === 'atk_shadow_assassin');
-  const alreadyEnabledAssassin = ai.cardsPlayedThisTurn.some(
-    (t) => t === 'trap' || t === 'buff'
-  );
+  const alreadyEnabledAssassin = ai.cardsPlayedThisTurn.some((t) => t === 'trap' || t === 'buff');
   const lowHp = ai.hp <= 1700;
   const enemyThreatAtk = player.board.reduce(
-    (sum, s) => sum + (s.card?.card.type === 'attack' ? getEffectiveAttack(state, 'player', s.slotIndex) : 0),
+    (sum, s) =>
+      sum + (s.card?.card.type === 'attack' ? getEffectiveAttack(state, 'player', s.slotIndex) : 0),
     0
   );
 
@@ -252,14 +246,22 @@ function choosePlayCardAction(state: GameState): AiAction | null {
     let score = 40 + cost * 8;
 
     // Chain priority: play Trap or Buff first if holding Shadow Assassin
-    if (holdsShadowAssassin && !alreadyEnabledAssassin && (card.type === 'trap' || card.type === 'buff')) {
+    if (
+      holdsShadowAssassin &&
+      !alreadyEnabledAssassin &&
+      (card.type === 'trap' || card.type === 'buff')
+    ) {
       score += 70;
     }
 
     // Play 0-mana Shadow Assassin immediately!
     if (card.id === 'atk_shadow_assassin' && cost === 0) {
       score += 120;
-    } else if (card.id === 'atk_shadow_assassin' && cost > 0 && ai.hand.some((c) => c.card.type === 'trap' || c.card.type === 'buff')) {
+    } else if (
+      card.id === 'atk_shadow_assassin' &&
+      cost > 0 &&
+      ai.hand.some((c) => c.card.type === 'trap' || c.card.type === 'buff')
+    ) {
       score -= 40; // Wait to chain it for 0 mana
     }
 
@@ -447,10 +449,7 @@ export function chooseNextAiAction(state: GameState): AiAction {
   return { type: 'end_turn' };
 }
 
-export function executeAiAction(
-  state: GameState,
-  action: AiAction
-): EngineActionResult {
+export function executeAiAction(state: GameState, action: AiAction): EngineActionResult {
   switch (action.type) {
     case 'hero_skill':
       return resolveHeroActiveSkill(state, 'ai', action.target);

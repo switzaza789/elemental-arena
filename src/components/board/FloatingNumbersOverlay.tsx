@@ -28,20 +28,12 @@ export const FloatingNumbersOverlay: React.FC<FloatingNumbersOverlayProps> = ({ 
         {items.map((item, idx) => (
           <motion.div
             key={item.id}
-            initial={
-              prefersReducedMotion
-                ? { opacity: 0 }
-                : { opacity: 0, y: 12, scale: 0.72 }
-            }
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.72 }}
             animate={
-              prefersReducedMotion
-                ? { opacity: 1 }
-                : { opacity: 1, y: -22 - idx * 18, scale: 1.08 }
+              prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: -22 - idx * 18, scale: 1.08 }
             }
             exit={
-              prefersReducedMotion
-                ? { opacity: 0 }
-                : { opacity: 0, y: -56 - idx * 18, scale: 0.9 }
+              prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -56 - idx * 18, scale: 0.9 }
             }
             transition={{ duration: prefersReducedMotion ? 0.25 : 0.9, ease: 'easeOut' }}
             className={`absolute rounded-full border px-2.5 py-0.5 text-sm font-black tracking-tight shadow-lg whitespace-nowrap ${TONE_CLASS[item.tone]}`}

@@ -95,8 +95,8 @@ function createEngravedDieFaceMaps(
 
   // Subtle brushed volcanic obsidian grain
   for (let i = 0; i < 180; i++) {
-    const x = ((Math.sin(i * 127.1 + value * 19.3) * 43758.5453) % 1 + 1) % 1;
-    const y = ((Math.sin(i * 311.7 + value * 37.1) * 43758.5453) % 1 + 1) % 1;
+    const x = (((Math.sin(i * 127.1 + value * 19.3) * 43758.5453) % 1) + 1) % 1;
+    const y = (((Math.sin(i * 311.7 + value * 37.1) * 43758.5453) % 1) + 1) % 1;
     const r = 4 + (i % 14);
     ctx.fillStyle = 'rgba(255,255,255,0.018)';
     ctx.beginPath();

@@ -224,7 +224,8 @@ export const GuideCodexModal: React.FC<GuideCodexModalProps> = ({ open, onClose 
                       <Zap className="h-4 w-4" /> ระบบมานา &amp; แต้มต่อคนเล่นหลัง
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-[#d7e5f0]">
-                      เริ่มเกมที่ 1 Mana และเพิ่มทีละ 1 จนเต็ม 10 • ผู้ที่แพ้ลูกเต๋าและเริ่มเป็นคนที่ 2 จะได้รับโบนัสจั่วการ์ดเริ่มต้น <strong className="text-[#f4d27d]">+1 ใบ</strong>
+                      เริ่มเกมที่ 1 Mana และเพิ่มทีละ 1 จนเต็ม 10 • ผู้ที่แพ้ลูกเต๋าและเริ่มเป็นคนที่ 2
+                      จะได้รับโบนัสจั่วการ์ดเริ่มต้น <strong className="text-[#f4d27d]">+1 ใบ</strong>
                     </p>
                   </div>
 
@@ -233,7 +234,8 @@ export const GuideCodexModal: React.FC<GuideCodexModalProps> = ({ open, onClose 
                       <Shield className="h-4 w-4" /> กฎการ์ดป้องกัน (GUARD)
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-[#dbeafe]">
-                      เมื่ออีกฝั่งมีการ์ดป้องกันสีฟ้าบนสนาม บังคับให้ศัตรูต้องตีการ์ดป้องกันให้แตกก่อนทั้งหมด จึงจะโจมตีเข้าฮีโร่โดยตรงได้
+                      เมื่ออีกฝั่งมีการ์ดป้องกันสีฟ้าบนสนาม บังคับให้ศัตรูต้องตีการ์ดป้องกันให้แตกก่อนทั้งหมด
+                      จึงจะโจมตีเข้าฮีโร่โดยตรงได้
                     </p>
                   </div>
 
@@ -242,7 +244,8 @@ export const GuideCodexModal: React.FC<GuideCodexModalProps> = ({ open, onClose 
                       <Trash2 className="h-4 w-4" /> วิธีปลดการ์ดฟรีเมื่อช่องเต็ม
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-[#f5d7dc]">
-                      สนามมีได้ 5 ช่อง — หากต้องการเปิดช่องวางคอมโบใหม่ ให้คลิกขวา (หรือชี้) การ์ดฝั่งเราแล้วกดปุ่ม <strong className="text-white">&quot;ปลดการ์ดนี้ฟรี&quot;</strong> ไม่เสีย Mana
+                      สนามมีได้ 5 ช่อง — หากต้องการเปิดช่องวางคอมโบใหม่ ให้คลิกขวา (หรือชี้) การ์ดฝั่งเราแล้วกดปุ่ม{' '}
+                      <strong className="text-white">&quot;ปลดการ์ดนี้ฟรี&quot;</strong> ไม่เสีย Mana
                     </p>
                   </div>
 
@@ -251,7 +254,9 @@ export const GuideCodexModal: React.FC<GuideCodexModalProps> = ({ open, onClose 
                       <Sparkles className="h-4 w-4" /> กฎช่องกลาง III (CENTER ×2)
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-[#f3e3c3]">
-                      แท่นกลางสนาม (ช่อง III) ยกสูงและเรืองแสงทอง — การ์ดคอมโบตำแหน่งกลางอย่าง <strong className="text-[#fde68a]">หอกกลางสนาม</strong> จะคูณพลังโจมตี 2 เท่า (<strong className="text-white">1,000 ATK</strong>)
+                      แท่นกลางสนาม (ช่อง III) ยกสูงและเรืองแสงทอง — การ์ดคอมโบตำแหน่งกลางอย่าง{' '}
+                      <strong className="text-[#fde68a]">หอกกลางสนาม</strong> จะคูณพลังโจมตี 2 เท่า (
+                      <strong className="text-white">1,000 ATK</strong>)
                     </p>
                   </div>
                 </div>
@@ -359,7 +364,9 @@ export const GuideCodexModal: React.FC<GuideCodexModalProps> = ({ open, onClose 
                       </div>
                       <div className="mt-2.5 space-y-1.5 text-[11px]">
                         <div className="rounded-lg bg-[#19151d] p-2">
-                          <span className="font-bold text-[#6ee7b7]">Passive — {hero.passiveName}: </span>
+                          <span className="font-bold text-[#6ee7b7]">
+                            Passive — {hero.passiveName}:{' '}
+                          </span>
                           <span className="text-[#dfd3bc]">{hero.passiveDescription}</span>
                         </div>
                         <div className="rounded-lg bg-[#1a1410] p-2">
@@ -378,7 +385,8 @@ export const GuideCodexModal: React.FC<GuideCodexModalProps> = ({ open, onClose 
               <section>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-serif-th flex items-center gap-1.5 text-sm font-extrabold text-[#f4d88c]">
-                    <Layers className="h-4 w-4 text-[#e5bd66]" /> คลังการ์ดทั้งหมด ({filteredCards.length} ใบ)
+                    <Layers className="h-4 w-4 text-[#e5bd66]" /> คลังการ์ดทั้งหมด (
+                    {filteredCards.length} ใบ)
                   </h3>
                   <div className="flex flex-wrap gap-1.5">
                     {FILTER_OPTIONS.map((opt) => (
@@ -421,10 +429,7 @@ export const GuideCodexModal: React.FC<GuideCodexModalProps> = ({ open, onClose 
       </div>
 
       {/* Full 3D Holo Card Inspect stacked above Codex modal */}
-      <CardInspectModal
-        card={codexInspectCard}
-        onClose={() => setCodexInspectCard(null)}
-      />
+      <CardInspectModal card={codexInspectCard} onClose={() => setCodexInspectCard(null)} />
     </div>
   );
 };

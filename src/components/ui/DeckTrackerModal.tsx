@@ -39,6 +39,9 @@ export const DeckTrackerModal: React.FC<DeckTrackerModalProps> = ({
           className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-5 backdrop-blur-sm"
         >
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="การ์ดที่เหลือในกอง"
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -86,9 +89,7 @@ export const DeckTrackerModal: React.FC<DeckTrackerModalProps> = ({
             {/* Mana-sorted Card List */}
             <div className="flex-1 space-y-1.5 overflow-y-auto p-3 tactical-scroll">
               {entries.length === 0 ? (
-                <div className="py-10 text-center text-sm text-[#a89a80]">
-                  ไม่มีการ์ดเหลือในกองแล้ว
-                </div>
+                <div className="py-10 text-center text-sm text-[#a89a80]">ไม่มีการ์ดเหลือในกองแล้ว</div>
               ) : (
                 entries.map(({ card, remainingCount }) => {
                   const frame = CARD_TYPE_FRAME[card.type];

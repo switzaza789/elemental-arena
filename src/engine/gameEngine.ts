@@ -67,11 +67,7 @@ export function createShuffledDeck(
   return deck.slice(0, GAME_CONFIG.DECK_SIZE);
 }
 
-function createPlayerState(
-  id: PlayerId,
-  heroId: HeroId,
-  rng: () => number
-): PlayerState {
+function createPlayerState(id: PlayerId, heroId: HeroId, rng: () => number): PlayerState {
   const hero = getHeroById(heroId);
   return {
     id,
@@ -244,12 +240,7 @@ export function playCard(
       'Chain Combo: ค่าร่าย 0 Mana!',
       `${card.name} ลงสนามฟรีจากคอมโบต่อเนื่อง`
     );
-    appendLog(
-      state,
-      playerId,
-      'combo',
-      `Chain Combo! ลง "${card.name}" ด้วยค่าร่าย 0 Mana!`
-    );
+    appendLog(state, playerId, 'combo', `Chain Combo! ลง "${card.name}" ด้วยค่าร่าย 0 Mana!`);
   }
 
   // Handle Instant Spell Cards (e.g. Armor Burst)

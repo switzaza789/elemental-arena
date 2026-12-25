@@ -78,12 +78,15 @@ export const HoloCard: React.FC<HoloCardProps> = ({
   const cardRef = useRef<HTMLDivElement>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [pointer, setPointer] = useState({ px: 50, py: 50, rx: 0, ry: 0 });
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReducedMotion(mq.matches);
     const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
@@ -162,11 +165,7 @@ export const HoloCard: React.FC<HoloCardProps> = ({
             style={
               {
                 backgroundImage: getFoilBackground(preset, pointer.px, pointer.py, foilColor),
-                '--holo-opacity': showFoil
-                  ? isHovered
-                    ? intensity * 0.65
-                    : intensity * 0.22
-                  : 0,
+                '--holo-opacity': showFoil ? (isHovered ? intensity * 0.65 : intensity * 0.22) : 0,
               } as React.CSSProperties
             }
           />

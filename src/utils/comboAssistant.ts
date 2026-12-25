@@ -1,15 +1,5 @@
-import {
-  getAdjacentSlots,
-  getCardEffectiveManaCost,
-  getEffectiveDefense,
-} from '../engine';
-import type {
-  Card,
-  CardInstance,
-  CardType,
-  GameState,
-  SlotIndex,
-} from '../types/game';
+import { getAdjacentSlots, getCardEffectiveManaCost, getEffectiveDefense } from '../engine';
+import type { Card, CardInstance, CardType, GameState, SlotIndex } from '../types/game';
 
 export interface HandCardComboEval {
   /** True when the card's combo condition can trigger immediately on play this turn */

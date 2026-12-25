@@ -43,8 +43,7 @@ export interface ArenaVfxItem {
   /** Fraction of durationMs spent flying before Impact Beat-2 fires (default 0.56). */
   flightRatio?: number;
   impactTarget?:
-    | { kind: 'hero'; owner: PlayerId }
-    | { kind: 'slot'; owner: PlayerId; slotIndex: SlotIndex };
+    { kind: 'hero'; owner: PlayerId } | { kind: 'slot'; owner: PlayerId; slotIndex: SlotIndex };
   heavy?: boolean;
   shieldBlocked?: boolean;
   onImpact?: () => void;
@@ -132,12 +131,7 @@ function InstancedSparkBurst({
   });
 
   return (
-    <instancedMesh
-      ref={meshRef}
-      args={[geom, mat, 15]}
-      visible={false}
-      frustumCulled={false}
-    />
+    <instancedMesh ref={meshRef} args={[geom, mat, 15]} visible={false} frustumCulled={false} />
   );
 }
 
@@ -420,9 +414,7 @@ function EnergySpearImpactVfx({
     }
 
     const postP =
-      flightProgress >= 1
-        ? Math.min(1, (totalP - flightEnd) / Math.max(0.01, 1 - flightEnd))
-        : 0;
+      flightProgress >= 1 ? Math.min(1, (totalP - flightEnd) / Math.max(0.01, 1 - flightEnd)) : 0;
     burstProgressRef.current = postP;
 
     if (shockRingRef.current) {
@@ -454,12 +446,7 @@ function EnergySpearImpactVfx({
 
   return (
     <group>
-      <Trail
-        width={isHeroLance ? 1.45 : 1.15}
-        length={5}
-        color={spearColor}
-        attenuation={(w) => w}
-      >
+      <Trail width={isHeroLance ? 1.45 : 1.15} length={5} color={spearColor} attenuation={(w) => w}>
         <group ref={spearRef} position={item.from}>
           {/* Solid 3D Spearhead Cone aligned along +Z (lookAt forward axis) */}
           <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.45]}>
@@ -479,7 +466,9 @@ function EnergySpearImpactVfx({
             />
           </mesh>
           <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.62]}>
-            <cylinderGeometry args={[isHeroLance ? 0.12 : 0.09, 0.05, isHeroLance ? 1.6 : 1.25, 6]} />
+            <cylinderGeometry
+              args={[isHeroLance ? 0.12 : 0.09, 0.05, isHeroLance ? 1.6 : 1.25, 6]}
+            />
             <meshBasicMaterial
               color={spearColor}
               transparent

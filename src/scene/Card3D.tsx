@@ -95,7 +95,11 @@ export const Card3D: React.FC<Card3DProps> = ({
       animElapsed.current = 0;
       activeMode.current = lungeMode;
       const dir = owner === 'player' ? -1 : 1;
-      savedTargetPos.current = lungeTargetPos ?? [position[0], position[1], position[2] + dir * 3.4];
+      savedTargetPos.current = lungeTargetPos ?? [
+        position[0],
+        position[1],
+        position[2] + dir * 3.4,
+      ];
     }
   }, [isLunging, lungeKey, lungeMode, lungeTargetPos, owner, position]);
 
@@ -110,8 +114,11 @@ export const Card3D: React.FC<Card3DProps> = ({
     const easeOut = 1 - Math.pow(1 - spawnProgress.current, 3);
     const dropY = (1 - easeOut) * 1.4;
 
-    const liftTarget =
-      isSelected ? 0.34 : hovered && (canAttack || isValidTarget || owner === 'player') ? 0.16 : 0.05;
+    const liftTarget = isSelected
+      ? 0.34
+      : hovered && (canAttack || isValidTarget || owner === 'player')
+        ? 0.16
+        : 0.05;
 
     let targetX = position[0];
     let targetY = position[1] + liftTarget + dropY;
@@ -169,7 +176,10 @@ export const Card3D: React.FC<Card3DProps> = ({
           const u = (t - 0.24) / (MELEE_TOTAL - 0.24);
           const ease = 1 - Math.pow(1 - u, 3);
           targetX = position[0] + dx * (1 - ease);
-          targetY = position[1] + THREE.MathUtils.lerp(0.38, liftTarget, ease) + Math.sin(u * Math.PI) * 0.16;
+          targetY =
+            position[1] +
+            THREE.MathUtils.lerp(0.38, liftTarget, ease) +
+            Math.sin(u * Math.PI) * 0.16;
           targetZ = position[2] + dz * (1 - ease);
           targetRotX = dir * 0.38 * (1 - ease);
           targetRotY = aimYaw * (1 - ease);
@@ -325,7 +335,12 @@ export const Card3D: React.FC<Card3DProps> = ({
       </mesh>
 
       {/* Glowing Ranged-Attack Charge Ring when firing Energy Projectile at 3D Hero */}
-      <mesh ref={chargeRingRef} position={[0, 0.12, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+      <mesh
+        ref={chargeRingRef}
+        position={[0, 0.12, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        visible={false}
+      >
         <torusGeometry args={[1.05, 0.055, 8, 28]} />
         <meshBasicMaterial
           color={owner === 'player' ? '#ffae42' : '#fb7185'}
@@ -338,7 +353,12 @@ export const Card3D: React.FC<Card3DProps> = ({
       </mesh>
 
       {/* Additive White Impact Hit-Flash Overlay */}
-      <mesh ref={flashMeshRef} position={[0, 0.055, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+      <mesh
+        ref={flashMeshRef}
+        position={[0, 0.055, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        visible={false}
+      >
         <planeGeometry args={[1.66, 2.3]} />
         <meshBasicMaterial
           color="#ffffff"

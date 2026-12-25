@@ -3,23 +3,15 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowLeft,
-  CheckCircle2,
-  Circle,
-  Dices,
   Flame,
   HelpCircle,
-  Pin,
   RotateCcw,
   ScrollText,
-  Search,
   ShieldAlert,
   Sparkles,
   Swords,
-  Trash2,
-  Trophy,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import type { HeroEquipmentSelection } from '../../data/equipment';
 import { sfx } from '../../audio/sfxEngine';
@@ -52,33 +44,26 @@ import {
   type ActiveLunge3D,
   type SlotFloatingText,
 } from '../../scene/BattleArena3D';
-import {
-  ELEMENT_VFX_COLOR,
-  type ArenaImpulseBus,
-  type ArenaVfxItem,
-} from '../../scene/ArenaVfx3D';
+import { ELEMENT_VFX_COLOR, type ArenaImpulseBus, type ArenaVfxItem } from '../../scene/ArenaVfx3D';
 import type { DiceRollState } from '../../scene/DiceRoll3D';
-import type {
-  BoardCard,
-  Card,
-  CombatLogEntry,
-  EventBanner,
-  GameState,
-  HeroId,
-  PlayerId,
-  SlotIndex,
-} from '../../types/game';
+import type { EventBanner, GameState, HeroId, PlayerId, SlotIndex } from '../../types/game';
 import type { FloatingNumberItem } from '../board/FloatingNumbersOverlay';
 import { HeroMedallionHUD } from '../board/HeroMedallionHUD';
-import { BattleCard } from '../cards/BattleCard';
+import {
+  CombatLogDrawer,
+  DesktopBoardInspectPanel,
+  DiceRollOverlay,
+  MatchResultOverlay,
+  MobileBoardActionBar,
+  Turn1ChecklistCard,
+  type BoardCardPreviewInfo,
+  type InspectState,
+} from '../battle/BattleOverlays';
+import { HandDock } from '../battle/HandDock';
 import { CardInspectModal } from '../cards/CardInspectModal';
 import { DeckTrackerModal } from '../ui/DeckTrackerModal';
 import { GuideCodexModal } from '../ui/GuideCodexModal';
-import { HoloCard } from '../ui/HoloCard';
-import {
-  evaluateHandCardCombo,
-  getSynergyPartners,
-} from '../../utils/comboAssistant';
+import { evaluateHandCardCombo, getSynergyPartners } from '../../utils/comboAssistant';
 
 interface BattleScreenProps {
   playerHeroId: HeroId;
@@ -86,33 +71,6 @@ interface BattleScreenProps {
   playerEquipment?: HeroEquipmentSelection;
   onExitToHeroSelect: () => void;
 }
-
-interface InspectState {
-  card: Card;
-  boardCard?: BoardCard;
-  effectiveAtk?: number;
-  effectiveDef?: number;
-  displayedHp?: number;
-}
-
-interface BoardCardPreviewInfo {
-  owner: PlayerId;
-  slotIndex: SlotIndex;
-  boardCard: BoardCard;
-  effectiveAtk: number;
-  effectiveDef: number;
-  displayedHp: number;
-}
-
-const LOG_CATEGORY_BADGE: Record<CombatLogEntry['category'], { label: string; cls: string }> = {
-  system: { label: 'ระบบ', cls: 'bg-[#262127] text-[#cfc2a8]' },
-  play: { label: 'ลงการ์ด', cls: 'bg-[#0e2d40] text-[#7dd3fc]' },
-  combat: { label: 'ปะทะ', cls: 'bg-[#3d1416] text-[#fda4af]' },
-  combo: { label: 'คอมโบ', cls: 'bg-[#3c2b0e] text-[#f4d27d]' },
-  trap: { label: 'กับดัก', cls: 'bg-[#2f1645] text-[#d8b4fe]' },
-  skill: { label: 'สกิล', cls: 'bg-[#0f3624] text-[#6ee7b7]' },
-  sacrifice: { label: 'ปลดช่อง', cls: 'bg-[#3d210f] text-[#fdba74]' },
-};
 
 const VFX_COLORS: Record<ElementalVfxKind, { color: string; durationMs: number }> = {
   fire_meteor: { color: '#ff6a22', durationMs: 920 },
@@ -299,9 +257,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           winner,
         });
         // Initialize true match state with dice winner starting Turn 1 + 2nd-player +1 bonus card!
-        setGameState(
-          createInitialGameState(playerHeroId, aiHeroId, Math.random, winner, true)
-        );
+        setGameState(createInitialGameState(playerHeroId, aiHeroId, Math.random, winner, true));
         diceTimerRef.current = window.setTimeout(() => {
           setDiceState(null);
         }, 1750);
@@ -418,8 +374,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       }
 
       const isPortraitNow =
-        typeof window !== 'undefined' &&
-        window.innerWidth / Math.max(1, window.innerHeight) < 0.92;
+        typeof window !== 'undefined' && window.innerWidth / Math.max(1, window.innerHeight) < 0.92;
 
       let committed = false;
       const commitImpact = () => {
@@ -445,8 +400,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         const shieldBlocked =
           lungeEv.target.kind === 'hero'
             ? preState.players[lungeEv.target.owner].shield > 0
-            : preState.players[lungeEv.target.owner].board[lungeEv.target.slotIndex]?.card?.card.type ===
-              'defense';
+            : preState.players[lungeEv.target.owner].board[lungeEv.target.slotIndex]?.card?.card
+                .type === 'defense';
 
         uiSeq += 1;
         const lungeKey = uiSeq;
@@ -618,7 +573,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   }, [gameState, player.hand]);
 
   const activeSynergyHint = activeSynergySource
-    ? handComboMap.get(activeSynergySource.instanceId)?.synergyHint ?? null
+    ? (handComboMap.get(activeSynergySource.instanceId)?.synergyHint ?? null)
     : null;
 
   const { validEnemySlots, canTargetEnemyHero } = useMemo(() => {
@@ -651,7 +606,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       }
     }
     return { validEnemySlots: [] as SlotIndex[], canTargetEnemyHero: false };
-  }, [isPlayerTurn, selectedAttackerSlot, skillTargeting, gameState, player.hero.activeTargetType, ai.board]);
+  }, [
+    isPlayerTurn,
+    selectedAttackerSlot,
+    skillTargeting,
+    gameState,
+    player.hero.activeTargetType,
+    ai.board,
+  ]);
 
   const aiHasGuard = useMemo(() => hasDefenseGuard(gameState, 'ai'), [gameState]);
   const canUseHeroSkill =
@@ -908,8 +870,6 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     gameState.phase === 'playing' &&
     !(turn1PlayedCard && turn1Attacked && turn1Ended);
 
-  const handCount = player.hand.length;
-
   // Resolve live stats for Pinned or Hovered Desktop Inspect Panel (auto-clears if card left board)
   const activeInspectPanel = useMemo(() => {
     const raw = pinnedBoardInfo ?? hoveredBoardInfo;
@@ -963,51 +923,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         onTapBoardCardMobile={setMobileBoardCardInfo}
       />
 
-      {/* 2. Pre-Match 3D Dice Roll Overlay (centered over live 3D dice on table!) */}
-      <AnimatePresence>
-        {diceState && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="pointer-events-none fixed inset-0 z-30 flex flex-col items-center justify-between px-4 pt-24 pb-10 sm:pt-28 sm:pb-14"
-          >
-            <div className="obsidian-panel max-w-[min(560px,calc(100vw-32px))] rounded-2xl px-5 py-3 text-center">
-              <h2 className="font-display text-lg sm:text-2xl font-black tracking-wider text-[#f4dc9e]">
-                {diceState.phase === 'ready'
-                  ? 'ทอยลูกเต๋าตัดสินผู้เริ่มก่อน'
-                  : diceState.phase === 'rolling'
-                    ? 'กำลังทอยลูกเต๋า 3D...'
-                    : diceState.phase === 'tie'
-                      ? `แต้มเท่ากัน (${diceState.playerRoll} vs ${diceState.aiRoll}) — ทอยใหม่!`
-                      : diceState.winner === 'player'
-                        ? `คุณชนะลูกเต๋า! (${diceState.playerRoll} vs ${diceState.aiRoll})`
-                        : `AI ชนะลูกเต๋า (${diceState.playerRoll} vs ${diceState.aiRoll})`}
-              </h2>
-              <p className="mt-1 text-xs text-[#cbbca0]">
-                {diceState.phase === 'resolved'
-                  ? diceState.winner === 'player'
-                    ? 'คุณได้เริ่มเทิร์นที่ 1 ก่อน (AI ได้จั่วชดเชย +1 ใบ)'
-                    : 'AI เริ่มเทิร์นที่ 1 ก่อน — คุณได้รับโบนัสจั่วเริ่มต้น +1 ใบ!'
-                  : 'ฝั่งซ้าย: ลูกเต๋าทองคำของคุณ • ฝั่งขวา: ลูกเต๋าแดงของ AI'}
-              </p>
-            </div>
-
-            {diceState.phase === 'ready' && (
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.04 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={runDiceRoll}
-                className="brass-button font-serif-th pointer-events-auto inline-flex cursor-pointer items-center gap-2.5 rounded-2xl px-8 py-4 text-base sm:text-lg font-black shadow-2xl"
-              >
-                <Dices className="h-6 w-6" />
-                ทอยลูกเต๋าเริ่มการดวล!
-              </motion.button>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* 2. Pre-Match 3D Dice Roll Overlay */}
+      <DiceRollOverlay diceState={diceState} onRoll={runDiceRoll} />
 
       {/* 3. Full-Bleed Adaptive Diegetic HUD Layer */}
       <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2 sm:p-4">
@@ -1017,7 +934,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             player={ai}
             isSelf={false}
             compact={isMobile}
-            isActiveTurn={!isDiceActive && gameState.activePlayer === 'ai' && gameState.phase === 'playing'}
+            isActiveTurn={
+              !isDiceActive && gameState.activePlayer === 'ai' && gameState.phase === 'playing'
+            }
             isTargetable={canTargetEnemyHero}
             isGuarded={aiHasGuard}
             onClickTarget={() => handleTargetEnemy({ kind: 'hero' })}
@@ -1107,76 +1026,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           )}
         </AnimatePresence>
 
-        {/* TURN-1 QUICK TIP CHECKLIST (auto-hides on Turn 2 or when completed/dismissed) */}
-        <AnimatePresence>
-          {showTurn1Checklist && (
-            <motion.aside
-              initial={{ opacity: 0, x: -12 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -12 }}
-              className="obsidian-panel pointer-events-auto fixed left-3 top-24 z-30 w-[228px] rounded-xl p-3 text-xs shadow-2xl sm:top-28"
-            >
-              <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#c89b3c]/25 pb-1.5">
-                <span className="font-serif-th font-bold text-[#f5d88c]">
-                  คู่มือด่วนเทิร์นที่ 1
-                </span>
-                <button
-                  type="button"
-                  aria-label="ปิดคำแนะนำเทิร์นแรก"
-                  onClick={() => setTurn1ChecklistDismissed(true)}
-                  className="cursor-pointer rounded p-0.5 text-[#a99a80] hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <ul className="space-y-1.5 text-[11px]">
-                <li
-                  className={`flex items-start gap-1.5 ${
-                    turn1PlayedCard ? 'text-emerald-300' : 'text-[#e6dcc6]'
-                  }`}
-                >
-                  {turn1PlayedCard ? (
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                  ) : (
-                    <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#c89b3c]" />
-                  )}
-                  <span className={turn1PlayedCard ? 'line-through opacity-80' : ''}>
-                    1. ลงการ์ดลงช่อง I–V
-                  </span>
-                </li>
-                <li
-                  className={`flex items-start gap-1.5 ${
-                    turn1Attacked ? 'text-emerald-300' : 'text-[#e6dcc6]'
-                  }`}
-                >
-                  {turn1Attacked ? (
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                  ) : (
-                    <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#c89b3c]" />
-                  )}
-                  <span className={turn1Attacked ? 'line-through opacity-80' : ''}>
-                    2. สั่งโจมตี / สกิล{' '}
-                    <span className="text-[10px] text-[#9e8f75]">(เริ่มตีได้เทิร์นหน้า)</span>
-                  </span>
-                </li>
-                <li
-                  className={`flex items-start gap-1.5 ${
-                    turn1Ended ? 'text-emerald-300' : 'text-[#e6dcc6]'
-                  }`}
-                >
-                  {turn1Ended ? (
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                  ) : (
-                    <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#c89b3c]" />
-                  )}
-                  <span className={turn1Ended ? 'line-through opacity-80' : ''}>
-                    3. กดปุ่ม &quot;จบเทิร์น&quot;
-                  </span>
-                </li>
-              </ul>
-            </motion.aside>
-          )}
-        </AnimatePresence>
+        {/* TURN-1 QUICK TIP CHECKLIST */}
+        <Turn1ChecklistCard
+          show={showTurn1Checklist}
+          playedCard={turn1PlayedCard}
+          attacked={turn1Attacked}
+          ended={turn1Ended}
+          onDismiss={() => setTurn1ChecklistDismissed(true)}
+        />
 
         {/* DRAMATIC CENTER EVENT BANNER (Trap / Combo / Hero Skill) */}
         <AnimatePresence>
@@ -1207,187 +1064,61 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           )}
         </AnimatePresence>
 
-        {/* DESKTOP RIGHT-SIDE CARD INSPECT PANEL (Pinned on Click/Right-Click + 300ms Hover Grace Delay!) */}
-        <AnimatePresence>
-          {!isMobile && activeInspectPanel && !isDiceActive && (
-            <motion.div
-              initial={{ opacity: 0, x: 14 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              transition={{ duration: 0.16 }}
-              onMouseEnter={() => {
-                pointerInsideInspectRef.current = true;
-                if (hoverCloseTimerRef.current) {
-                  window.clearTimeout(hoverCloseTimerRef.current);
-                  hoverCloseTimerRef.current = null;
+        {/* DESKTOP RIGHT-SIDE CARD INSPECT PANEL */}
+        <DesktopBoardInspectPanel
+          panel={activeInspectPanel}
+          visible={!isMobile && !isDiceActive}
+          isPlayerTurn={isPlayerTurn}
+          onMouseEnter={() => {
+            pointerInsideInspectRef.current = true;
+            if (hoverCloseTimerRef.current) {
+              window.clearTimeout(hoverCloseTimerRef.current);
+              hoverCloseTimerRef.current = null;
+            }
+          }}
+          onMouseLeave={() => {
+            pointerInsideInspectRef.current = false;
+            if (!pinnedBoardInfo) {
+              hoverCloseTimerRef.current = window.setTimeout(() => {
+                if (!pointerInsideInspectRef.current) {
+                  setHoveredBoardInfo(null);
                 }
-              }}
-              onMouseLeave={() => {
-                pointerInsideInspectRef.current = false;
-                if (!pinnedBoardInfo) {
-                  hoverCloseTimerRef.current = window.setTimeout(() => {
-                    if (!pointerInsideInspectRef.current) {
-                      setHoveredBoardInfo(null);
-                    }
-                  }, 300);
-                }
-              }}
-              style={{
-                right: 'max(16px, env(safe-area-inset-right, 16px))',
-                top: 'clamp(58px, 7.5vh, 74px)',
-              }}
-              className="pointer-events-auto fixed z-30 flex max-w-[calc(100vw-32px)] flex-col items-center gap-2"
-            >
-              {/* Top Pin / Zoom / Close Bar */}
-              <div className="obsidian-panel flex w-[min(204px,calc(100vw-32px))] items-center justify-between gap-1 rounded-xl px-2 py-1 text-[10.5px]">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPinnedBoardInfo((cur) =>
-                      cur
-                        ? null
-                        : {
-                            owner: activeInspectPanel.owner,
-                            slotIndex: activeInspectPanel.slotIndex,
-                            boardCard: activeInspectPanel.boardCard,
-                            effectiveAtk: activeInspectPanel.effectiveAtk,
-                            effectiveDef: activeInspectPanel.effectiveDef,
-                            displayedHp: activeInspectPanel.displayedHp,
-                          }
-                    )
+              }, 300);
+            }
+          }}
+          onTogglePin={() => {
+            if (!activeInspectPanel) return;
+            setPinnedBoardInfo((cur) =>
+              cur
+                ? null
+                : {
+                    owner: activeInspectPanel.owner,
+                    slotIndex: activeInspectPanel.slotIndex,
+                    boardCard: activeInspectPanel.boardCard,
+                    effectiveAtk: activeInspectPanel.effectiveAtk,
+                    effectiveDef: activeInspectPanel.effectiveDef,
+                    displayedHp: activeInspectPanel.displayedHp,
                   }
-                  className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-bold transition-colors ${
-                    activeInspectPanel.isPinned
-                      ? 'bg-[#3c2b0e] text-[#f4d27d]'
-                      : 'text-[#bfb195] hover:text-[#f4d27d]'
-                  }`}
-                >
-                  <Pin className="h-3 w-3" />
-                  {activeInspectPanel.isPinned ? 'ปักหมุดแล้ว' : 'ปักหมุด'}
-                </button>
+            );
+          }}
+          onZoom={setInspectState}
+          onClose={() => {
+            pointerInsideInspectRef.current = false;
+            setPinnedBoardInfo(null);
+            setHoveredBoardInfo(null);
+          }}
+          onSacrifice={handleSacrificeSlot}
+        />
 
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setInspectState({
-                        card: activeInspectPanel.boardCard.card,
-                        boardCard: activeInspectPanel.boardCard,
-                        effectiveAtk: activeInspectPanel.effectiveAtk,
-                        effectiveDef: activeInspectPanel.effectiveDef,
-                        displayedHp: activeInspectPanel.displayedHp,
-                      })
-                    }
-                    className="inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-[#c89b3c]/40 bg-[#1f1912] px-1.5 py-0.5 font-bold text-[#e8c674] hover:border-[#f4d27d]"
-                  >
-                    <Search className="h-3 w-3" /> ซูม
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="ปิดหน้าต่างรายละเอียดการ์ด"
-                    onClick={() => {
-                      pointerInsideInspectRef.current = false;
-                      setPinnedBoardInfo(null);
-                      setHoveredBoardInfo(null);
-                    }}
-                    className="cursor-pointer rounded-md border border-[#3a3126] p-0.5 text-[#c7b89c] hover:border-[#f4d27d] hover:text-white"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="h-[min(278px,calc(100dvh-310px))] w-[min(204px,calc(100vw-32px))]">
-                <BattleCard
-                  card={activeInspectPanel.boardCard.card}
-                  boardCard={activeInspectPanel.boardCard}
-                  variant="preview"
-                  effectiveAtk={activeInspectPanel.effectiveAtk}
-                  effectiveDef={activeInspectPanel.effectiveDef}
-                  displayedHp={activeInspectPanel.displayedHp}
-                  onInspect={() =>
-                    setInspectState({
-                      card: activeInspectPanel.boardCard.card,
-                      boardCard: activeInspectPanel.boardCard,
-                      effectiveAtk: activeInspectPanel.effectiveAtk,
-                      effectiveDef: activeInspectPanel.effectiveDef,
-                      displayedHp: activeInspectPanel.displayedHp,
-                    })
-                  }
-                />
-              </div>
-
-              {activeInspectPanel.owner === 'player' && isPlayerTurn && (
-                <button
-                  type="button"
-                  onClick={() => handleSacrificeSlot(activeInspectPanel.slotIndex)}
-                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-rose-500/70 bg-[#2d0f14]/95 px-3 py-1.5 text-xs font-bold text-rose-200 shadow-lg hover:bg-rose-700 hover:text-white"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  ปลดการ์ดนี้ฟรี (ช่อง {activeInspectPanel.slotIndex + 1})
-                </button>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* MOBILE TOUCH BOARD CARD ACTION BAR (Tap any 3D board card on phone — no hover/right-click needed!) */}
-        <AnimatePresence>
-          {isMobile && mobileBoardCardInfo && !isDiceActive && (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 12 }}
-              className="obsidian-panel pointer-events-auto fixed left-1/2 top-24 z-30 flex w-[92vw] max-w-sm -translate-x-1/2 items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs shadow-2xl"
-            >
-              <div className="min-w-0">
-                <div className="font-serif-th truncate font-bold text-[#f5e7c4]">
-                  {mobileBoardCardInfo.boardCard.card.name}
-                </div>
-                <div className="text-[10.5px] text-[#c7b89c]">
-                  {mobileBoardCardInfo.boardCard.card.type === 'attack'
-                    ? `ATK ${mobileBoardCardInfo.effectiveAtk} • HP ${mobileBoardCardInfo.displayedHp}`
-                    : mobileBoardCardInfo.boardCard.card.type === 'defense'
-                      ? `GUARD ${mobileBoardCardInfo.effectiveDef}`
-                      : `HP ${mobileBoardCardInfo.displayedHp}`}
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setInspectState({
-                      card: mobileBoardCardInfo.boardCard.card,
-                      boardCard: mobileBoardCardInfo.boardCard,
-                      effectiveAtk: mobileBoardCardInfo.effectiveAtk,
-                      effectiveDef: mobileBoardCardInfo.effectiveDef,
-                      displayedHp: mobileBoardCardInfo.displayedHp,
-                    })
-                  }
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#c89b3c]/60 bg-[#231b11] px-2.5 py-1.5 text-[11px] font-bold text-[#f4d27d]"
-                >
-                  <Search className="h-3.5 w-3.5" /> ซูม
-                </button>
-                {mobileBoardCardInfo.owner === 'player' && isPlayerTurn && (
-                  <button
-                    type="button"
-                    onClick={() => handleSacrificeSlot(mobileBoardCardInfo.slotIndex)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-rose-500/70 bg-[#381016] px-2.5 py-1.5 text-[11px] font-bold text-rose-200"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" /> ปลดฟรี
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setMobileBoardCardInfo(null)}
-                  className="rounded-lg border border-[#3a3126] p-1 text-[#c7b89c]"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* MOBILE TOUCH BOARD CARD ACTION BAR */}
+        <MobileBoardActionBar
+          info={mobileBoardCardInfo}
+          visible={isMobile && !isDiceActive}
+          isPlayerTurn={isPlayerTurn}
+          onZoom={setInspectState}
+          onSacrifice={handleSacrificeSlot}
+          onClose={() => setMobileBoardCardInfo(null)}
+        />
 
         {/* DESKTOP RIGHT EDGE: Rotating Brass Coin "END TURN" (seated lower so right hover preview never touches it!) */}
         {!isDiceActive && !isMobile && (
@@ -1425,7 +1156,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               disabled={!isPlayerTurn}
               onClick={handleEndTurn}
               whileHover={isPlayerTurn && !prefersReducedMotion ? { scale: 1.07 } : undefined}
-              whileTap={isPlayerTurn && !prefersReducedMotion ? { scale: 0.94, rotate: 8 } : undefined}
+              whileTap={
+                isPlayerTurn && !prefersReducedMotion ? { scale: 0.94, rotate: 8 } : undefined
+              }
               className={`relative flex h-[84px] w-[84px] flex-col items-center justify-center rounded-full border-[3px] text-center shadow-[0_14px_30px_rgba(0,0,0,0.85)] transition-all ${
                 isPlayerTurn
                   ? 'brass-button cursor-pointer border-[#fae09e]'
@@ -1493,128 +1226,23 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               )}
             </div>
 
-            {/* Adaptive Hand Tray: Horizontal Touch Swipe on Mobile | Curved Fan on Desktop */}
-            <div
-              aria-label="การ์ดบนมือของคุณ"
-              className="pointer-events-auto relative mx-auto flex w-full flex-1 flex-col items-center justify-end overflow-visible"
-            >
-              {/* Floating Synergy & Missing Piece Hint Pill above Hand */}
-              <AnimatePresence>
-                {activeSynergyHint && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 6 }}
-                    transition={{ duration: 0.14 }}
-                    className="pointer-events-none mb-2 max-w-[92vw] rounded-full border border-[#e5bd66]/75 bg-[#141019]/95 px-3.5 py-1 text-center text-[11px] font-bold text-[#f7e2a8] shadow-[0_8px_22px_rgba(0,0,0,0.88)] backdrop-blur-sm"
-                  >
-                    {activeSynergyHint}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <div className="relative flex w-full items-end justify-start overflow-x-auto pb-1 pt-5 md:justify-center md:overflow-visible md:pt-0 tactical-scroll">
-              {handCount === 0 ? (
-                <div className="obsidian-panel mx-auto rounded-full px-4 py-1.5 text-xs text-[#b5a485]">
-                  ไม่มีการ์ดบนมือ (จั่วเพิ่ม 2 ใบต้นเทิร์นหน้า)
-                </div>
-              ) : (
-                <div className={`flex items-end ${isMobile ? 'gap-2 px-1' : 'justify-center'}`}>
-                  {player.hand.map((inst, index) => {
-                    const comboEval = handComboMap.get(inst.instanceId);
-                    const effectiveCost =
-                      comboEval?.effectiveManaCost ??
-                      getCardEffectiveManaCost(gameState, 'player', inst.card);
-                    const playCheck = canPlayCard(
-                      gameState,
-                      'player',
-                      inst.instanceId,
-                      inst.card.isInstant ? undefined : 0
-                    );
-                    const affordable =
-                      isPlayerTurn &&
-                      player.mana >= effectiveCost &&
-                      (!inst.card.isInstant || playCheck.ok);
-
-                    const isSelected = selectedHandId === inst.instanceId;
-                    const isHovered = hoveredHandId === inst.instanceId;
-                    const isSynergyPartner = synergyPartners.handInstanceIds.has(inst.instanceId);
-                    const isComboReady = isPlayerTurn && Boolean(comboEval?.isReady);
-                    const isRareOrFinisher =
-                      inst.card.rarity === 'rare' || inst.card.rarity === 'finisher';
-
-                    const mid = (handCount - 1) / 2;
-                    const offset = index - mid;
-                    const fanRotate = prefersReducedMotion || isMobile ? 0 : offset * 3.0;
-                    const fanArchY =
-                      prefersReducedMotion || isMobile
-                        ? 0
-                        : Math.abs(offset) * Math.abs(offset) * 3.0;
-
-                    const cardEl = (
-                      <BattleCard
-                        card={inst.card}
-                        variant="hand"
-                        effectiveManaCost={effectiveCost}
-                        effectiveAtk={comboEval?.liveAtk}
-                        selected={isSelected}
-                        affordable={affordable}
-                        comboReady={isComboReady}
-                        comboReadyBadge={isComboReady ? comboEval?.readyBadge : null}
-                        synergyHighlighted={isSynergyPartner}
-                        onClick={() => handleSelectHandCard(inst.instanceId)}
-                        onInspect={() => setInspectState({ card: inst.card })}
-                      />
-                    );
-
-                    return (
-                      <div
-                        key={inst.instanceId}
-                        onMouseEnter={() => !isMobile && setHoveredHandId(inst.instanceId)}
-                        onMouseLeave={() =>
-                          !isMobile &&
-                          setHoveredHandId((cur) => (cur === inst.instanceId ? null : cur))
-                        }
-                        style={{
-                          transform: isSelected
-                            ? isMobile
-                              ? 'translateY(-14px) scale(1.04)'
-                              : 'translateY(-34px) scale(1.1) rotate(0deg)'
-                            : isHovered && !isMobile
-                              ? 'translateY(-24px) scale(1.08) rotate(0deg)'
-                              : `translateY(${fanArchY}px) rotate(${fanRotate}deg)`,
-                          marginLeft:
-                            isMobile || index === 0 ? 0 : handCount >= 6 ? '-18px' : '-8px',
-                          zIndex: isSelected ? 40 : isHovered ? 35 : 10 + index,
-                        }}
-                        className={`relative shrink-0 transition-transform duration-200 ease-out ${
-                          isMobile ? 'h-[168px] w-[126px] snap-center' : 'h-[192px] w-[142px]'
-                        }`}
-                      >
-                        {isRareOrFinisher && !isMobile ? (
-                          <HoloCard
-                            active={isHovered}
-                            preset={inst.card.rarity === 'finisher' ? 'gold' : 'cosmos'}
-                            foilColor={inst.card.rarity === 'finisher' ? '#f4cd71' : '#a78bfa'}
-                            tiltMax={11}
-                            glare={0.45}
-                            intensity={0.82}
-                            hoverScale={1.02}
-                            radius={12}
-                            className="h-full w-full"
-                          >
-                            {cardEl}
-                          </HoloCard>
-                        ) : (
-                          cardEl
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              </div>
-            </div>
+            {/* Adaptive Hand Tray */}
+            <HandDock
+              gameState={gameState}
+              isPlayerTurn={isPlayerTurn}
+              isMobile={isMobile}
+              prefersReducedMotion={Boolean(prefersReducedMotion)}
+              selectedHandId={selectedHandId}
+              hoveredHandId={hoveredHandId}
+              synergyHandIds={synergyPartners.handInstanceIds}
+              handComboMap={handComboMap}
+              activeSynergyHint={activeSynergyHint}
+              onSelectCard={handleSelectHandCard}
+              onHoverCard={(id) =>
+                setHoveredHandId((cur) => (id === null ? (cur ? null : cur) : id))
+              }
+              onInspectCard={(card) => setInspectState({ card })}
+            />
 
             <div className="hidden w-[100px] shrink-0 xl:block" />
           </div>
@@ -1622,129 +1250,20 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       </div>
 
       {/* 4. Slide-Over Obsidian Combat Log Drawer */}
-      <AnimatePresence>
-        {showLogDrawer && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowLogDrawer(false)}
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs"
-          >
-            <motion.aside
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-              onClick={(e) => e.stopPropagation()}
-              className="ml-auto flex h-full w-[88vw] max-w-sm flex-col border-l border-[#c89b3c]/35 bg-[#100e13]"
-            >
-              <div className="flex items-center justify-between border-b border-[#c89b3c]/25 px-4 py-3">
-                <span className="font-display inline-flex items-center gap-2 text-sm font-bold tracking-wider text-[#f2dfae]">
-                  <ScrollText className="h-4 w-4 text-[#e5bd66]" /> COMBAT LOG
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowLogDrawer(false)}
-                  aria-label="ปิด Combat Log"
-                  className="cursor-pointer rounded-lg border border-[#3a3126] p-1 text-[#c9b99b] hover:border-[#e5bd66]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="flex-1 space-y-2 overflow-y-auto p-3 tactical-scroll">
-                {gameState.combatLog.map((entry) => {
-                  const badge = LOG_CATEGORY_BADGE[entry.category];
-                  return (
-                    <div
-                      key={entry.id}
-                      className="rounded-lg border border-[#c89b3c]/20 bg-[#17141b] p-2.5 text-xs leading-snug"
-                    >
-                      <div className="mb-1 flex items-center justify-between text-[10px]">
-                        <span className={`rounded px-1.5 py-0.5 font-bold ${badge.cls}`}>
-                          {badge.label}
-                        </span>
-                        <span className="text-[#8e8068]">
-                          T{entry.turn} • {entry.actor === 'player' ? 'คุณ' : 'AI'}
-                        </span>
-                      </div>
-                      <p className="text-[#e6dcc6]">{entry.message}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </motion.aside>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <CombatLogDrawer
+        open={showLogDrawer}
+        entries={gameState.combatLog}
+        onClose={() => setShowLogDrawer(false)}
+      />
 
       {/* 5. Victory / Defeat Obsidian Crest Overlay */}
-      <AnimatePresence>
-        {gameState.phase === 'game_over' && !isDiceActive && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
-          >
-            <motion.div
-              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              className={`obsidian-panel w-full max-w-md rounded-2xl border-2 p-6 sm:p-7 text-center ${
-                gameState.winner === 'player' ? 'border-[#f4cd71]' : 'border-[#f43f5e]'
-              }`}
-            >
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border-2 border-[#e5bd66]/60 bg-[#1b1610]">
-                {gameState.winner === 'player' ? (
-                  <Trophy className="h-8 w-8 text-[#f4cd71]" />
-                ) : (
-                  <Swords className="h-8 w-8 text-[#fb7185]" />
-                )}
-              </div>
-              <h2 className="font-display mt-4 text-3xl font-black tracking-wider text-[#faf1da]">
-                {gameState.winner === 'player' ? 'VICTORY' : 'DEFEAT'}
-              </h2>
-              <p className="mt-2 text-sm text-[#d4c7ac]">
-                {gameState.winner === 'player'
-                  ? `${player.hero.name} พิชิต ${ai.hero.name} ได้สำเร็จในเทิร์นที่ ${gameState.turnNumber}`
-                  : `${ai.hero.name} ครองสังเวียนในเทิร์นที่ ${gameState.turnNumber}`}
-              </p>
-
-              <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl border border-[#c89b3c]/25 bg-[#0d0b0f] p-3 text-xs">
-                <div>
-                  <div className="text-[#9e8f75]">HP ของคุณ</div>
-                  <div className="font-display mt-0.5 text-lg font-extrabold text-[#6ee7b7] tabular-nums">
-                    {player.hp.toLocaleString()}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[#9e8f75]">HP ของ AI</div>
-                  <div className="font-display mt-0.5 text-lg font-extrabold text-[#fda4af] tabular-nums">
-                    {ai.hp.toLocaleString()}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={handleRematch}
-                  className="brass-button font-serif-th flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-sm font-extrabold"
-                >
-                  ทอยเต๋าดวลอีกครั้ง
-                </button>
-                <button
-                  type="button"
-                  onClick={onExitToHeroSelect}
-                  className="obsidian-panel flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-sm font-bold text-[#e5d9bf] hover:border-[#e5bd66]"
-                >
-                  เปลี่ยนฮีโร่
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <MatchResultOverlay
+        gameState={gameState}
+        visible={gameState.phase === 'game_over' && !isDiceActive}
+        prefersReducedMotion={Boolean(prefersReducedMotion)}
+        onRematch={handleRematch}
+        onExit={onExitToHeroSelect}
+      />
 
       {/* 6. 3D Holo Card Inspect Modal */}
       <CardInspectModal

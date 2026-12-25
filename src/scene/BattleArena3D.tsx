@@ -38,7 +38,10 @@ export interface SlotFloatingText {
   tone: 'damage' | 'heal' | 'shield' | 'mana' | 'freeze';
 }
 
-export function getSlotWorldPosition(owner: PlayerId, slotIndex: SlotIndex): [number, number, number] {
+export function getSlotWorldPosition(
+  owner: PlayerId,
+  slotIndex: SlotIndex
+): [number, number, number] {
   const x = (slotIndex - 2) * 2.18;
   const z = owner === 'ai' ? -1.85 : 1.85;
   // Center Slot III (index 2) is raised on a sculpted obsidian step
@@ -315,17 +318,13 @@ function ArenaContent(props: BattleArena3DProps) {
   const { size } = useThree();
   const isPortrait = size.width / Math.max(1, size.height) < 0.92;
 
-  const slotTextures = useMemo(
-    () => [0, 1, 2, 3, 4].map((i) => createRunicSlotTexture(i)),
-    []
-  );
+  const slotTextures = useMemo(() => [0, 1, 2, 3, 4].map((i) => createRunicSlotTexture(i)), []);
 
   const isPlayerTurn = state.activePlayer === 'player' && state.phase === 'playing';
   const activeHintCard = selectedHandCard ?? previewHandCard;
   const canPlaceSelectedCard =
     isPlayerTurn && selectedHandCard !== null && !selectedHandCard.isInstant;
-  const canPreviewPlacement =
-    isPlayerTurn && activeHintCard !== null && !activeHintCard.isInstant;
+  const canPreviewPlacement = isPlayerTurn && activeHintCard !== null && !activeHintCard.isInstant;
 
   const aiHeroPos = getHeroWorldPosition('ai', isPortrait);
   const playerHeroPos = getHeroWorldPosition('player', isPortrait);
@@ -353,8 +352,7 @@ function ArenaContent(props: BattleArena3DProps) {
         owner === 'player' && !isEmpty && synergyBoardSlots.includes(slot.slotIndex);
       const comboPreview = comboHint !== null;
       const isEnemyTarget = owner === 'ai' && validEnemyTargetSlots.includes(slot.slotIndex);
-      const isSelectedAttacker =
-        owner === 'player' && selectedAttackerSlot === slot.slotIndex;
+      const isSelectedAttacker = owner === 'player' && selectedAttackerSlot === slot.slotIndex;
       const canThisAttack =
         owner === 'player' &&
         isPlayerTurn &&
@@ -362,8 +360,7 @@ function ArenaContent(props: BattleArena3DProps) {
         boardCard.card.type === 'attack' &&
         boardCard.canAttack &&
         boardCard.frozenTurns === 0;
-      const isLunging =
-        activeLunge?.owner === owner && activeLunge.slotIndex === slot.slotIndex;
+      const isLunging = activeLunge?.owner === owner && activeLunge.slotIndex === slot.slotIndex;
 
       const effAtk = boardCard ? getEffectiveAttack(state, owner, slot.slotIndex) : 0;
       const effDef = boardCard ? getEffectiveDefense(state, owner, slot.slotIndex) : 0;
@@ -578,9 +575,9 @@ function ArenaContent(props: BattleArena3DProps) {
               canAttack={canThisAttack}
               isValidTarget={isEnemyTarget}
               isLunging={isLunging}
-              lungeMode={isLunging ? activeLunge?.mode ?? 'melee' : 'melee'}
-              lungeTargetPos={isLunging ? activeLunge?.targetPos ?? null : null}
-              lungeKey={isLunging ? activeLunge?.key ?? 0 : 0}
+              lungeMode={isLunging ? (activeLunge?.mode ?? 'melee') : 'melee'}
+              lungeTargetPos={isLunging ? (activeLunge?.targetPos ?? null) : null}
+              lungeKey={isLunging ? (activeLunge?.key ?? 0) : 0}
               impulseBus={impulseBus}
               onClick={() => {
                 if (isEnemyTarget) {
@@ -664,7 +661,10 @@ function ArenaContent(props: BattleArena3DProps) {
                   <div
                     key={f.id}
                     style={{
-                      color: f.tone === 'damage' && f.label.length >= 5 ? '#fde047' : FLOAT_TONE_COLOR[f.tone],
+                      color:
+                        f.tone === 'damage' && f.label.length >= 5
+                          ? '#fde047'
+                          : FLOAT_TONE_COLOR[f.tone],
                       textShadow: FLOAT_TEXT_SHADOW,
                     }}
                     className="animate-float-3d font-display text-3xl sm:text-4xl font-black tracking-tight whitespace-nowrap"
@@ -700,18 +700,21 @@ function ArenaContent(props: BattleArena3DProps) {
           scale={isPortrait ? 0.9 : 1.05}
           isChargingSkill={castingHero === 'ai'}
           matchOutcome={
-            state.phase === 'game_over'
-              ? state.winner === 'ai'
-                ? 'victory'
-                : 'defeat'
-              : null
+            state.phase === 'game_over' ? (state.winner === 'ai' ? 'victory' : 'defeat') : null
           }
           hidePedestal
           isTargetable={canTargetEnemyHero}
           isMobile={isMobile}
           onClick={canTargetEnemyHero ? onClickEnemyHero3D : undefined}
         />
-        <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.72} scale={3.2} blur={1.8} far={2.4} />
+        <ContactShadows
+          frames={1}
+          position={[0, 0.01, 0]}
+          opacity={0.72}
+          scale={3.2}
+          blur={1.8}
+          far={2.4}
+        />
         {heroFloatingNumbers.ai.length > 0 && (
           <Html
             position={[0, 2.55, 0]}
@@ -724,7 +727,10 @@ function ArenaContent(props: BattleArena3DProps) {
                 <div
                   key={f.id}
                   style={{
-                    color: f.tone === 'damage' && f.label.length >= 5 ? '#fde047' : FLOAT_TONE_COLOR[f.tone],
+                    color:
+                      f.tone === 'damage' && f.label.length >= 5
+                        ? '#fde047'
+                        : FLOAT_TONE_COLOR[f.tone],
                     textShadow: FLOAT_TEXT_SHADOW,
                   }}
                   className="animate-float-3d font-display text-3xl sm:text-4xl font-black tracking-tight whitespace-nowrap"
@@ -749,16 +755,19 @@ function ArenaContent(props: BattleArena3DProps) {
           scale={isPortrait ? 0.88 : 1.12}
           isChargingSkill={castingHero === 'player'}
           matchOutcome={
-            state.phase === 'game_over'
-              ? state.winner === 'player'
-                ? 'victory'
-                : 'defeat'
-              : null
+            state.phase === 'game_over' ? (state.winner === 'player' ? 'victory' : 'defeat') : null
           }
           hidePedestal
           isMobile={isMobile}
         />
-        <ContactShadows frames={1} position={[0, 0.01, 0]} opacity={0.72} scale={3.2} blur={1.8} far={2.4} />
+        <ContactShadows
+          frames={1}
+          position={[0, 0.01, 0]}
+          opacity={0.72}
+          scale={3.2}
+          blur={1.8}
+          far={2.4}
+        />
         {heroFloatingNumbers.player.length > 0 && (
           <Html
             position={[0, 2.55, 0]}
@@ -771,7 +780,10 @@ function ArenaContent(props: BattleArena3DProps) {
                 <div
                   key={f.id}
                   style={{
-                    color: f.tone === 'damage' && f.label.length >= 5 ? '#fde047' : FLOAT_TONE_COLOR[f.tone],
+                    color:
+                      f.tone === 'damage' && f.label.length >= 5
+                        ? '#fde047'
+                        : FLOAT_TONE_COLOR[f.tone],
                     textShadow: FLOAT_TEXT_SHADOW,
                   }}
                   className="animate-float-3d font-display text-3xl sm:text-4xl font-black tracking-tight whitespace-nowrap"

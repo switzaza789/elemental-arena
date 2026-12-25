@@ -29,8 +29,7 @@ export type EngineEvent =
   | {
       kind: 'floating_number';
       target:
-        | { kind: 'hero'; owner: PlayerId }
-        | { kind: 'slot'; owner: PlayerId; slotIndex: SlotIndex };
+        { kind: 'hero'; owner: PlayerId } | { kind: 'slot'; owner: PlayerId; slotIndex: SlotIndex };
       value: number;
       tone: 'damage' | 'heal' | 'shield' | 'mana' | 'freeze';
       label?: string;
@@ -40,16 +39,14 @@ export type EngineEvent =
       attackerOwner: PlayerId;
       attackerSlot: SlotIndex;
       target:
-        | { kind: 'hero'; owner: PlayerId }
-        | { kind: 'slot'; owner: PlayerId; slotIndex: SlotIndex };
+        { kind: 'hero'; owner: PlayerId } | { kind: 'slot'; owner: PlayerId; slotIndex: SlotIndex };
     }
   | {
       kind: 'elemental_vfx';
       vfx: ElementalVfxKind;
       caster: PlayerId;
       target?:
-        | { kind: 'hero'; owner: PlayerId }
-        | { kind: 'slot'; owner: PlayerId; slotIndex: SlotIndex };
+        { kind: 'hero'; owner: PlayerId } | { kind: 'slot'; owner: PlayerId; slotIndex: SlotIndex };
     }
   | {
       kind: 'screen_shake';
@@ -68,9 +65,7 @@ export interface EngineActionResult {
   error?: string;
 }
 
-export type CombatTarget =
-  | { kind: 'hero' }
-  | { kind: 'slot'; slotIndex: SlotIndex };
+export type CombatTarget = { kind: 'hero' } | { kind: 'slot'; slotIndex: SlotIndex };
 
 let logSeq = 1;
 
@@ -171,11 +166,7 @@ export function drawCardsMutable(
   return drawn;
 }
 
-export function getCardEffectiveManaCost(
-  state: GameState,
-  playerId: PlayerId,
-  card: Card
-): number {
+export function getCardEffectiveManaCost(state: GameState, playerId: PlayerId, card: Card): number {
   const player = state.players[playerId];
   const effect = card.comboEffect;
 
@@ -240,10 +231,7 @@ export function getEffectiveAttack(
 
   // 1. Base ATK + center-slot positional multiplier
   let atk = boardCard.card.atk;
-  if (
-    boardCard.card.comboEffect?.kind === 'center_slot_multiplier' &&
-    slotIndex === 2
-  ) {
+  if (boardCard.card.comboEffect?.kind === 'center_slot_multiplier' && slotIndex === 2) {
     atk *= boardCard.card.comboEffect.multiplier;
   }
 
@@ -527,7 +515,12 @@ export function checkWinConditionMutable(state: GameState): void {
   } else if (aiDead) {
     state.winner = 'player';
     state.phase = 'game_over';
-    appendLog(state, 'player', 'system', `ชัยชนะ! ${state.players.player.hero.name} เอาชนะคู่ต่อสู้ได้สำเร็จ`);
+    appendLog(
+      state,
+      'player',
+      'system',
+      `ชัยชนะ! ${state.players.player.hero.name} เอาชนะคู่ต่อสู้ได้สำเร็จ`
+    );
   } else if (playerDead) {
     state.winner = 'ai';
     state.phase = 'game_over';
@@ -559,13 +552,7 @@ function triggerFirstTrapOnAttackMutable(
   let attackerDestroyed = false;
   const eff = trapCard.card.comboEffect;
 
-  setBanner(
-    state,
-    events,
-    'trap',
-    `กับดักทำงาน! ${trapCard.card.name}`,
-    trapCard.card.description
-  );
+  setBanner(state, events, 'trap', `กับดักทำงาน! ${trapCard.card.name}`, trapCard.card.description);
 
   if (eff?.kind === 'trap_damage_and_draw') {
     applyDamageToHeroMutable(state, attackerOwner, eff.damage, events);

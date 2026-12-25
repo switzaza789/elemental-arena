@@ -85,11 +85,7 @@ export const ArenaEnvironment: React.FC<ArenaEnvironmentProps> = ({
       />
 
       {/* Soft-white overhead DirectionalLight focused across all 10 card slots for crisp card art & stats */}
-      <directionalLight
-        position={[0.6, 13.5, 3.8]}
-        intensity={1.45}
-        color="#fff8ee"
-      />
+      <directionalLight position={[0.6, 13.5, 3.8]} intensity={1.45} color="#fff8ee" />
 
       {/* Surrounding Sanctuary Stone Floor */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.12, 0]} receiveShadow>
