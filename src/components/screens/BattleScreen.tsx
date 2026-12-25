@@ -72,8 +72,13 @@ import type { FloatingNumberItem } from '../board/FloatingNumbersOverlay';
 import { HeroMedallionHUD } from '../board/HeroMedallionHUD';
 import { BattleCard } from '../cards/BattleCard';
 import { CardInspectModal } from '../cards/CardInspectModal';
+import { DeckTrackerModal } from '../ui/DeckTrackerModal';
 import { GuideCodexModal } from '../ui/GuideCodexModal';
 import { HoloCard } from '../ui/HoloCard';
+import {
+  evaluateHandCardCombo,
+  getSynergyPartners,
+} from '../../utils/comboAssistant';
 
 interface BattleScreenProps {
   playerHeroId: HeroId;
@@ -166,6 +171,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   const [mobileBoardCardInfo, setMobileBoardCardInfo] = useState<BoardCardPreviewInfo | null>(null);
   const [showLogDrawer, setShowLogDrawer] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [showDeckTracker, setShowDeckTracker] = useState(false);
   const [turn1ChecklistDismissed, setTurn1ChecklistDismissed] = useState(false);
   const [turn1PlayedCard, setTurn1PlayedCard] = useState(false);
   const [turn1Attacked, setTurn1Attacked] = useState(false);
@@ -591,6 +597,30 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     [player.hand, hoveredHandId]
   );
 
+  const activeSynergySource = hoveredHandInst ?? selectedHandInst;
+
+  const synergyPartners = useMemo(
+    () =>
+      getSynergyPartners(
+        gameState,
+        activeSynergySource?.card ?? null,
+        activeSynergySource?.instanceId
+      ),
+    [gameState, activeSynergySource]
+  );
+
+  const handComboMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof evaluateHandCardCombo>>();
+    for (const inst of player.hand) {
+      map.set(inst.instanceId, evaluateHandCardCombo(gameState, inst.card));
+    }
+    return map;
+  }, [gameState, player.hand]);
+
+  const activeSynergyHint = activeSynergySource
+    ? handComboMap.get(activeSynergySource.instanceId)?.synergyHint ?? null
+    : null;
+
   const { validEnemySlots, canTargetEnemyHero } = useMemo(() => {
     if (!isPlayerTurn) {
       return { validEnemySlots: [] as SlotIndex[], canTargetEnemyHero: false };
@@ -905,6 +935,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         playerEquipment={playerEquipment}
         selectedHandCard={selectedHandInst?.card ?? null}
         previewHandCard={selectedHandInst?.card ?? hoveredHandInst?.card ?? null}
+        synergyBoardSlots={synergyPartners.boardSlotIndices}
         selectedAttackerSlot={selectedAttackerSlot}
         validEnemyTargetSlots={validEnemySlots}
         canTargetEnemyHero={canTargetEnemyHero}
@@ -1421,6 +1452,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                 skillTargetingActive={skillTargeting}
                 canUseHeroSkill={canUseHeroSkill}
                 onUseHeroSkill={handleHeroSkillButton}
+                onOpenDeckTracker={() => setShowDeckTracker(true)}
               />
 
               {/* Mobile Compact End Turn + Instant Cast beside Player HUD (zero overlap on 3D board!) */}
@@ -1464,8 +1496,24 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             {/* Adaptive Hand Tray: Horizontal Touch Swipe on Mobile | Curved Fan on Desktop */}
             <div
               aria-label="การ์ดบนมือของคุณ"
-              className="pointer-events-auto relative mx-auto flex w-full flex-1 items-end justify-start overflow-x-auto pb-1 pt-5 md:justify-center md:overflow-visible md:pt-0 tactical-scroll"
+              className="pointer-events-auto relative mx-auto flex w-full flex-1 flex-col items-center justify-end overflow-visible"
             >
+              {/* Floating Synergy & Missing Piece Hint Pill above Hand */}
+              <AnimatePresence>
+                {activeSynergyHint && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 6 }}
+                    transition={{ duration: 0.14 }}
+                    className="pointer-events-none mb-2 max-w-[92vw] rounded-full border border-[#e5bd66]/75 bg-[#141019]/95 px-3.5 py-1 text-center text-[11px] font-bold text-[#f7e2a8] shadow-[0_8px_22px_rgba(0,0,0,0.88)] backdrop-blur-sm"
+                  >
+                    {activeSynergyHint}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <div className="relative flex w-full items-end justify-start overflow-x-auto pb-1 pt-5 md:justify-center md:overflow-visible md:pt-0 tactical-scroll">
               {handCount === 0 ? (
                 <div className="obsidian-panel mx-auto rounded-full px-4 py-1.5 text-xs text-[#b5a485]">
                   ไม่มีการ์ดบนมือ (จั่วเพิ่ม 2 ใบต้นเทิร์นหน้า)
@@ -1473,7 +1521,10 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               ) : (
                 <div className={`flex items-end ${isMobile ? 'gap-2 px-1' : 'justify-center'}`}>
                   {player.hand.map((inst, index) => {
-                    const effectiveCost = getCardEffectiveManaCost(gameState, 'player', inst.card);
+                    const comboEval = handComboMap.get(inst.instanceId);
+                    const effectiveCost =
+                      comboEval?.effectiveManaCost ??
+                      getCardEffectiveManaCost(gameState, 'player', inst.card);
                     const playCheck = canPlayCard(
                       gameState,
                       'player',
@@ -1487,6 +1538,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
                     const isSelected = selectedHandId === inst.instanceId;
                     const isHovered = hoveredHandId === inst.instanceId;
+                    const isSynergyPartner = synergyPartners.handInstanceIds.has(inst.instanceId);
+                    const isComboReady = isPlayerTurn && Boolean(comboEval?.isReady);
                     const isRareOrFinisher =
                       inst.card.rarity === 'rare' || inst.card.rarity === 'finisher';
 
@@ -1503,8 +1556,12 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                         card={inst.card}
                         variant="hand"
                         effectiveManaCost={effectiveCost}
+                        effectiveAtk={comboEval?.liveAtk}
                         selected={isSelected}
                         affordable={affordable}
+                        comboReady={isComboReady}
+                        comboReadyBadge={isComboReady ? comboEval?.readyBadge : null}
+                        synergyHighlighted={isSynergyPartner}
                         onClick={() => handleSelectHandCard(inst.instanceId)}
                         onInspect={() => setInspectState({ card: inst.card })}
                       />
@@ -1556,6 +1613,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                   })}
                 </div>
               )}
+              </div>
             </div>
 
             <div className="hidden w-[100px] shrink-0 xl:block" />
@@ -1700,6 +1758,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
       {/* 7. Guide & Card Codex Modal */}
       <GuideCodexModal open={showGuide} onClose={() => setShowGuide(false)} />
+
+      {/* 8. Player Deck Tracker Modal (sorted by Mana cost, never draw order) */}
+      <DeckTrackerModal
+        open={showDeckTracker}
+        deck={player.deck}
+        onClose={() => setShowDeckTracker(false)}
+        onInspectCard={(card) => setInspectState({ card })}
+      />
     </div>
   );
 };

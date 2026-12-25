@@ -55,7 +55,6 @@ export const HERO_SKINS: Readonly<Record<string, HeroSkinAsset>> = {
     heroId: 'marina',
     name: 'ราชินีวารีเยือกแข็ง',
     bodyModelUrl: '/models/heroes/marina.glb',
-    integratedArmorUrl: '/models/equipment/armor-marina.glb',
     rarity: 'rare',
   },
   skin_terra_default: {
@@ -63,7 +62,6 @@ export const HERO_SKINS: Readonly<Record<string, HeroSkinAsset>> = {
     heroId: 'terra',
     name: 'ปราการศิลาไร้พ่าย',
     bodyModelUrl: '/models/heroes/terra.glb',
-    integratedArmorUrl: '/models/equipment/armor-terra.glb',
     rarity: 'rare',
   },
   skin_aero_default: {
@@ -71,7 +69,6 @@ export const HERO_SKINS: Readonly<Record<string, HeroSkinAsset>> = {
     heroId: 'aero',
     name: 'พายุคลั่งสายลม',
     bodyModelUrl: '/models/heroes/aero.glb',
-    integratedArmorUrl: '/models/equipment/armor-aero.glb',
     rarity: 'rare',
   },
   skin_umbra_default: {
@@ -79,7 +76,6 @@ export const HERO_SKINS: Readonly<Record<string, HeroSkinAsset>> = {
     heroId: 'umbra',
     name: 'เงาจอมบงการ',
     bodyModelUrl: '/models/heroes/umbra.glb',
-    integratedArmorUrl: '/models/equipment/armor-umbra.glb',
     rarity: 'rare',
   },
 };

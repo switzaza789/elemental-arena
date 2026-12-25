@@ -65,6 +65,9 @@ interface BattleCardProps {
   canAttack?: boolean;
   isValidTarget?: boolean;
   affordable?: boolean;
+  comboReady?: boolean;
+  comboReadyBadge?: string | null;
+  synergyHighlighted?: boolean;
   onClick?: () => void;
   onInspect?: () => void;
   onSacrifice?: () => void;
@@ -83,6 +86,9 @@ export const BattleCard: React.FC<BattleCardProps> = ({
   canAttack = false,
   isValidTarget = false,
   affordable = true,
+  comboReady = false,
+  comboReadyBadge = null,
+  synergyHighlighted = false,
   onClick,
   onInspect,
   onSacrifice,
@@ -133,11 +139,15 @@ export const BattleCard: React.FC<BattleCardProps> = ({
 
   const borderState = selected
     ? 'border-[#f4cd71] ring-2 ring-[#e5bd66]/80 shadow-[0_14px_34px_rgba(229,189,102,0.4)]'
-    : isValidTarget
-      ? 'border-[#f43f5e] ring-2 ring-[#f43f5e]/80 cursor-crosshair'
-      : canAttack
-        ? 'border-[#34d399] ring-1 ring-[#34d399]/75'
-        : `${frame.outerBorder}`;
+    : synergyHighlighted
+      ? 'border-[#38bdf8] ring-2 ring-[#38bdf8]/90 shadow-[0_0_24px_rgba(56,189,248,0.58)]'
+      : comboReady
+        ? 'border-[#facc15] ring-2 ring-[#eab308]/85 shadow-[0_0_24px_rgba(250,204,21,0.52)]'
+        : isValidTarget
+          ? 'border-[#f43f5e] ring-2 ring-[#f43f5e]/80 cursor-crosshair'
+          : canAttack
+            ? 'border-[#34d399] ring-1 ring-[#34d399]/75'
+            : `${frame.outerBorder}`;
 
   return (
     <div
@@ -236,6 +246,21 @@ export const BattleCard: React.FC<BattleCardProps> = ({
             </button>
           )}
         </div>
+
+        {/* Combo Ready / Synergy Partner Pill overlaid cleanly on lower-left above nameplate */}
+        {!isInspect && (synergyHighlighted || (comboReady && comboReadyBadge)) && (
+          <div className="pointer-events-none absolute bottom-6 left-1.5 right-1.5 flex items-center gap-1">
+            {synergyHighlighted ? (
+              <span className="truncate rounded-full border border-[#7dd3fc] bg-[#082f49]/95 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-[#bae6fd] shadow-md">
+                คู่คอมโบ
+              </span>
+            ) : comboReadyBadge ? (
+              <span className="truncate rounded-full border border-[#fde047] bg-[#362304]/95 px-1.5 py-0.5 text-[9px] font-black tracking-wide text-[#fef08a] shadow-md">
+                ⚡ {comboReadyBadge}
+              </span>
+            ) : null}
+          </div>
+        )}
 
         {/* Bottom-left Type Emblem Ribbon overlaid on art */}
         <div className="absolute bottom-1 left-2 right-2 flex items-center justify-between gap-1">

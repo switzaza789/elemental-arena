@@ -76,6 +76,7 @@ export interface HeroModelViewerProps {
   scale?: number;
   forceShowcase?: boolean;
   isChargingSkill?: boolean;
+  matchOutcome?: 'victory' | 'defeat' | null;
   ownerId?: PlayerId;
   impulseBus?: React.MutableRefObject<ArenaImpulseBus>;
   hidePedestal?: boolean;
@@ -94,6 +95,7 @@ function HeroModelViewerInner({
   scale = 1,
   forceShowcase = false,
   isChargingSkill = false,
+  matchOutcome = null,
   ownerId,
   impulseBus,
   hidePedestal = false,
@@ -203,24 +205,46 @@ function HeroModelViewerInner({
     return { clonedBody: c, flashableMaterials: mats };
   }, [scene, hidePedestal]);
 
-  // Automatic Blender GLB Animation support: plays "Idle" and crossfades to "Showcase" on hover/click!
+  // Automatic 6-Clip Blender NLA Animation State Machine:
+  // Priority: Defeat/Victory > Hit (triggered in useFrame) > CastSkill > Showcase > Idle
   const { actions } = useAnimations(animations, modelAnchorRef);
   const hasBakedIdle = Boolean(actions?.Idle);
   const hasBakedShowcase = Boolean(actions?.Showcase);
+  const hitClipTriggeredRef = useRef(false);
+
+  const desiredClipName = useMemo(() => {
+    if (matchOutcome === 'defeat' && actions?.Defeat) return 'Defeat';
+    if (matchOutcome === 'victory' && actions?.Victory) return 'Victory';
+    if (isChargingSkill && actions?.CastSkill) return 'CastSkill';
+    if ((hovered || forceShowcase) && actions?.Showcase) return 'Showcase';
+    if (actions?.Idle) return 'Idle';
+    return null;
+  }, [matchOutcome, isChargingSkill, hovered, forceShowcase, actions]);
 
   useEffect(() => {
-    const idleAction = actions?.Idle;
-    const showcaseAction = actions?.Showcase;
-    if (!idleAction && !showcaseAction) return;
+    if (!desiredClipName || !actions) return;
+    const nextAction = actions[desiredClipName];
+    if (!nextAction) return;
 
-    if (showcaseActive && showcaseAction) {
-      idleAction?.fadeOut(0.22);
-      showcaseAction.reset().fadeIn(0.22).play();
-    } else if (idleAction) {
-      showcaseAction?.fadeOut(0.25);
-      idleAction.reset().fadeIn(0.25).play();
+    Object.entries(actions).forEach(([name, act]) => {
+      if (act && name !== desiredClipName && name !== 'Hit') {
+        act.fadeOut(0.2);
+      }
+    });
+
+    nextAction.reset();
+    if (desiredClipName === 'Defeat') {
+      nextAction.setLoop(THREE.LoopOnce, 1);
+      nextAction.clampWhenFinished = true;
+    } else if (desiredClipName === 'CastSkill') {
+      nextAction.setLoop(THREE.LoopOnce, 1);
+      nextAction.clampWhenFinished = false;
+    } else {
+      nextAction.setLoop(THREE.LoopRepeat, Infinity);
+      nextAction.clampWhenFinished = false;
     }
-  }, [actions, showcaseActive]);
+    nextAction.fadeIn(0.2).play();
+  }, [actions, desiredClipName]);
 
   const parts = useMemo(() => {
     const findExact = (name: string): THREE.Object3D | null => {
@@ -281,6 +305,18 @@ function HeroModelViewerInner({
       const bus = impulseBus?.current;
       const curHit = bus && ownerId ? bus.heroHitElapsed[ownerId] : -1;
       if (bus && ownerId && curHit >= 0) {
+        // Trigger baked Blender "Hit" clip once on frame 0 without setState!
+        if (!hitClipTriggeredRef.current) {
+          hitClipTriggeredRef.current = true;
+          const hitAct = actions?.Hit;
+          if (hitAct && !matchOutcome) {
+            hitAct.reset();
+            hitAct.setLoop(THREE.LoopOnce, 1);
+            hitAct.clampWhenFinished = false;
+            hitAct.fadeIn(0.06).play();
+          }
+        }
+
         const he = curHit + Math.min(delta, 0.05);
         bus.heroHitElapsed[ownerId] = he;
 
@@ -313,6 +349,7 @@ function HeroModelViewerInner({
           rootRef.current.rotation.set(rotation[0], rotation[1], rotation[2]);
           rootRef.current.position.set(position[0], position[1], position[2]);
           bus.heroHitElapsed[ownerId] = -1;
+          hitClipTriggeredRef.current = false;
         }
       }
     }

@@ -14,6 +14,7 @@ interface HeroMedallionHUDProps {
   compact?: boolean;
   onClickTarget?: () => void;
   onUseHeroSkill?: () => void;
+  onOpenDeckTracker?: () => void;
 }
 
 export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
@@ -27,6 +28,7 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
   compact = false,
   onClickTarget,
   onUseHeroSkill,
+  onOpenDeckTracker,
 }) => {
   const [imgErr, setImgErr] = useState(false);
   const [showPassiveTip, setShowPassiveTip] = useState(false);
@@ -155,11 +157,27 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
                   ตีฮีโร่
                 </span>
               )}
-              <span className="inline-flex items-center gap-0.5 text-[10px] text-[#b8a789] tabular-nums">
-                <Layers className="h-2.5 w-2.5 text-[#c89b3c]" />
-                {player.deck.length}
-                {!isSelf && !compact && <span className="text-[#8a7c64]">/ มือ {player.hand.length}</span>}
-              </span>
+              {isSelf && onOpenDeckTracker ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenDeckTracker();
+                  }}
+                  aria-label={`เปิดดูการ์ดที่เหลือในกอง (${player.deck.length} ใบ)`}
+                  title="คลิกดูการ์ดที่เหลือในกอง (Deck Tracker)"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#c89b3c]/55 bg-[#221a10]/90 px-1.5 py-0.5 text-[10px] font-bold text-[#f3dc9b] tabular-nums transition-colors hover:border-[#fde047] hover:bg-[#332512] hover:text-white"
+                >
+                  <Layers className="h-2.5 w-2.5 text-[#f4cd71]" />
+                  {player.deck.length}
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-0.5 text-[10px] text-[#b8a789] tabular-nums">
+                  <Layers className="h-2.5 w-2.5 text-[#c89b3c]" />
+                  {player.deck.length}
+                  {!isSelf && !compact && <span className="text-[#8a7c64]">/ มือ {player.hand.length}</span>}
+                </span>
+              )}
             </div>
           </div>
 

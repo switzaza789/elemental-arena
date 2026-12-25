@@ -243,6 +243,7 @@ interface BattleArena3DProps {
   playerEquipment?: HeroEquipmentSelection;
   selectedHandCard: Card | null;
   previewHandCard?: Card | null;
+  synergyBoardSlots?: SlotIndex[];
   selectedAttackerSlot: SlotIndex | null;
   validEnemyTargetSlots: SlotIndex[];
   canTargetEnemyHero: boolean;
@@ -292,6 +293,7 @@ function ArenaContent(props: BattleArena3DProps) {
     state,
     selectedHandCard,
     previewHandCard = null,
+    synergyBoardSlots = [],
     selectedAttackerSlot,
     validEnemyTargetSlots,
     canTargetEnemyHero,
@@ -347,6 +349,8 @@ function ArenaContent(props: BattleArena3DProps) {
         owner === 'player' && canPreviewPlacement && !isEmpty
           ? getNeighborBuffPreviewLabel(state, activeHintCard, slot.slotIndex)
           : null;
+      const isSynergyPartnerSlot =
+        owner === 'player' && !isEmpty && synergyBoardSlots.includes(slot.slotIndex);
       const comboPreview = comboHint !== null;
       const isEnemyTarget = owner === 'ai' && validEnemyTargetSlots.includes(slot.slotIndex);
       const isSelectedAttacker =
@@ -369,39 +373,45 @@ function ArenaContent(props: BattleArena3DProps) {
 
       const frameColor = comboPreview
         ? '#facc15'
-        : neighborBuffLabel
-          ? '#4ade80'
-          : highlightPlacement
-            ? '#f4c752'
-            : isEnemyTarget
-              ? '#f43f5e'
-              : isCenter
-                ? '#d4a644'
-                : '#9a7532';
+        : isSynergyPartnerSlot
+          ? '#38bdf8'
+          : neighborBuffLabel
+            ? '#4ade80'
+            : highlightPlacement
+              ? '#f4c752'
+              : isEnemyTarget
+                ? '#f43f5e'
+                : isCenter
+                  ? '#d4a644'
+                  : '#9a7532';
 
       const frameEmissive = comboPreview
         ? '#eab308'
-        : neighborBuffLabel
-          ? '#22c55e'
-          : highlightPlacement
-            ? '#d97706'
-            : isEnemyTarget
-              ? '#e11d48'
-              : isCenter
-                ? '#b47412'
-                : '#000000';
+        : isSynergyPartnerSlot
+          ? '#0ea5e9'
+          : neighborBuffLabel
+            ? '#22c55e'
+            : highlightPlacement
+              ? '#d97706'
+              : isEnemyTarget
+                ? '#e11d48'
+                : isCenter
+                  ? '#b47412'
+                  : '#000000';
 
       const frameEmissiveIntensity = comboPreview
         ? 1.85
-        : neighborBuffLabel
-          ? 1.5
-          : highlightPlacement
-            ? 1.15
-            : isEnemyTarget
-              ? 1.35
-              : isCenter
-                ? 0.6
-                : 0;
+        : isSynergyPartnerSlot
+          ? 1.7
+          : neighborBuffLabel
+            ? 1.5
+            : highlightPlacement
+              ? 1.15
+              : isEnemyTarget
+                ? 1.35
+                : isCenter
+                  ? 0.6
+                  : 0;
 
       return (
         <group key={`${owner}-${slot.slotIndex}`}>
@@ -535,15 +545,21 @@ function ArenaContent(props: BattleArena3DProps) {
               </Html>
             )}
 
-            {neighborBuffLabel && (
+            {(neighborBuffLabel || isSynergyPartnerSlot) && (
               <Html
                 position={[0, 0.72, 0]}
                 center
                 distanceFactor={10.5}
                 style={{ pointerEvents: 'none' }}
               >
-                <div className="pointer-events-none whitespace-nowrap rounded-full border border-emerald-400 bg-[#07291b]/95 px-2.5 py-0.5 text-[11px] font-black tracking-wide text-emerald-200 shadow-[0_6px_16px_rgba(0,0,0,0.85)]">
-                  {neighborBuffLabel}
+                <div
+                  className={`pointer-events-none whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-black tracking-wide shadow-[0_6px_16px_rgba(0,0,0,0.85)] ${
+                    neighborBuffLabel
+                      ? 'border-emerald-400 bg-[#07291b]/95 text-emerald-200'
+                      : 'border-[#38bdf8] bg-[#082f49]/95 text-[#bae6fd]'
+                  }`}
+                >
+                  {neighborBuffLabel ?? 'คู่คอมโบ'}
                 </div>
               </Html>
             )}
@@ -683,6 +699,13 @@ function ArenaContent(props: BattleArena3DProps) {
           rotation={[0, 0, 0]}
           scale={isPortrait ? 0.9 : 1.05}
           isChargingSkill={castingHero === 'ai'}
+          matchOutcome={
+            state.phase === 'game_over'
+              ? state.winner === 'ai'
+                ? 'victory'
+                : 'defeat'
+              : null
+          }
           hidePedestal
           isTargetable={canTargetEnemyHero}
           isMobile={isMobile}
@@ -725,6 +748,13 @@ function ArenaContent(props: BattleArena3DProps) {
           rotation={[0, isPortrait ? 0.38 : 0.72, 0]}
           scale={isPortrait ? 0.88 : 1.12}
           isChargingSkill={castingHero === 'player'}
+          matchOutcome={
+            state.phase === 'game_over'
+              ? state.winner === 'player'
+                ? 'victory'
+                : 'defeat'
+              : null
+          }
           hidePedestal
           isMobile={isMobile}
         />
