@@ -45,13 +45,13 @@ export const HEROES: readonly Hero[] = [
       amount: 100,
     },
     activeName: 'คลื่นเยือกแข็ง',
-    activeDescription: 'แช่แข็งการ์ดโจมตีศัตรู 1 ใบ (ห้ามตี 1 เทิร์น) และฟื้นฟู 250 HP',
+    activeDescription: 'แช่แข็งการ์ดโจมตีศัตรู 1 ใบ (ห้ามตี 1 เทิร์น) และฟื้นฟู 200 HP',
     activeManaCost: GAME_CONFIG.HERO_SKILL_MANA_COST,
     activeTargetType: 'enemy_attack_card_optional',
     activeEffect: {
       kind: 'freeze_enemy_attack_and_heal',
       freezeTurns: 1,
-      healAmount: 250,
+      healAmount: 200,
     },
   },
   {

@@ -794,7 +794,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         return { text: 'เลือกการ์ดหรือฮีโร่ AI เพื่อยิงหอกเพลิง 400 DMG', isError: false };
       }
       if (player.hero.id === 'marina') {
-        return { text: 'เลือกการ์ดโจมตีของ AI เพื่อแช่แข็ง (+250 HP)', isError: false };
+        return { text: 'เลือกการ์ดโจมตีของ AI เพื่อแช่แข็ง (+200 HP)', isError: false };
       }
       if (player.hero.id === 'umbra') {
         return { text: 'เลือกการ์ดบัฟของ AI เพื่อทำลายด้วยโซ่เงา', isError: false };

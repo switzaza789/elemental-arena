@@ -168,14 +168,14 @@ describe('Elemental Arena Pure Game Engine', () => {
     state = sacrificeBoardCard(state, 'player', 0).state;
     expect(state.players.player.board[0].card).toBeNull();
 
-    // Marina Active: +250 HP
+    // Marina Active: +200 HP
     const skillRes = resolveHeroActiveSkill(state, 'player');
     expect(skillRes.ok).toBe(true);
-    expect(skillRes.state.players.player.hp).toBe(2250);
+    expect(skillRes.state.players.player.hp).toBe(2200);
 
-    // End turn triggers Marina Passive: +100 HP -> 2350
+    // End turn triggers Marina Passive: +100 HP -> 2300
     const endRes = endTurn(skillRes.state);
-    expect(endRes.state.players.player.hp).toBe(2350);
+    expect(endRes.state.players.player.hp).toBe(2300);
   });
 
   it('simulates a full game with AI playing legal turns until completion', () => {
