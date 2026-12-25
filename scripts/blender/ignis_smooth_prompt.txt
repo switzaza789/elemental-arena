@@ -1,0 +1,33 @@
+You are a senior 3D character artist using Blender 5.1 via the connected `blender` MCP tool (`execute_blender_code`).
+
+USER CRITIQUE TO FIX COMPLETELY:
+1. "Too angular/faceted origami look" — armor plates, helmet, legs, gauntlets, and especially the cape look flat-shaded and sharp/polygon-y.
+2. "Armor looks flat with no 3D depth, and the white Solar skin blows out to pure white so all detail disappears."
+
+YOUR MISSION:
+Upgrade `scripts/blender/ignis_astra.py` and `scripts/blender/ignis_solar.py`, then re-export via Blender 5.1 MCP:
+- `c:/Users/ADMIN/Desktop/CARD GAME/public/models/heroes/ignis.glb`
+- `c:/Users/ADMIN/Desktop/CARD GAME/public/models/equipment/armor-ignis.glb`
+- `c:/Users/ADMIN/Desktop/CARD GAME/public/models/heroes/ignis-solar.glb`
+- `c:/Users/ADMIN/Desktop/CARD GAME/public/models/equipment/weapon-ignis.glb`
+- `c:/Users/ADMIN/Desktop/CARD GAME/public/models/equipment/weapon-ignis-greatsword.glb`
+
+MANDATORY SMOOTHNESS & 3D DEPTH UPGRADES:
+1. **Smooth Sculpted Curves (NO flat low-poly origami look!):**
+   - Enable `use_smooth = True` on ALL polygons of curved armor, helmet domes, pauldrons, limbs, gauntlets, and capes.
+   - Add **Catmull-Clark Subdivision Surface** (`levels=1` or `2` depending on base density, keeping total per-hero triangles clean around `22k–35k` for smooth 60fps web rendering!) with selective edge creases (`0.72` on sharp armor rims/blade edges, `0.0` on smooth rounded domes/plate bellies/cloth folds).
+   - Use **Edge Split (`split_angle = math.radians(52)`)** OR Blender 5.1 smooth normals + bevels (`segments=2`) so curved plates shade silky smooth without dark shading artifacts, while deliberate blade edges stay crisp.
+   - **Flowing Curved Cape & Tabard:** Replace rigid faceted triangular cape panels with a smooth, organically curved S-wave multi-fold cloth mesh (`Subsurf levels=2`, smooth shaded, Solidify `thickness=0.014` with rounded hem) draping naturally from the shoulders!
+2. **Rich 3D Crevice Depth (NO flat plastic panels!):**
+   - Add **dark recessed under-suit / chainmail / dark bronze inner crevices** underneath plate gaps (neck, waist ribs, shoulder joints, thigh joints, inner pauldron layers) so every overlapping plate casts real visual depth!
+   - Bake **Vertex Color Ambient Occlusion / Crevice darkening** (compute per-vertex cavity/concavity or Z/occlusion darkening stored in a `Color` attribute and connected via `ShaderNodeMix` MULTIPLY into `Principled BSDF` Base Color — glTF 2.0 exports `COLOR_0` automatically and Three.js multiplies `COLOR_0` automatically into PBR shading!). That instantly gives AAA hand-painted crevice depth!
+3. **Solar Skin Material ("Champagne Pearl & Antique Gold" — ZERO white blowout!):**
+   - Change white plate albedo from blown-out `(0.76,0.72,0.64)` to rich **Champagne Pearl** `(0.48, 0.43, 0.36)`, `Metallic = 0.22`, `Roughness = 0.34`, `Coat Weight = 0.35`.
+   - Use **Dark Aged Bronze** `(0.13, 0.095, 0.065)` `Metallic = 0.78, Roughness = 0.42` for all recessed inner plates, waist ribs, helmet eye recess, and under-armor so every Champagne Pearl plate pops with unmistakable 3D shadow contrast!
+   - Use **Antique Burnished Gold** `(0.82, 0.58, 0.19)` `Metallic = 0.94, Roughness = 0.26` for trims, sunburst crest, and halo crown.
+   - Cape: **Warm Cream-Parchment** `(0.52, 0.46, 0.38)` outer cloak with **Deep Burgundy** `(0.26, 0.035, 0.04)` inner lining & front tabard (`Roughness = 0.84`).
+4. **Preserve Exact Contract:**
+   - Keep exact node hierarchy & socket positions (`hero_ignis_root`, `pedestal_ring`, `legs_group`, `torso_group`, `head_group`, `arm_r_group`, `arm_l_group`, `cape_group`, `socket_weapon_r`, `socket_weapon_l`, `socket_armor`, `socket_helm`, `socket_back`).
+   - Keep both weapons (`weapon-ignis.glb` and `weapon-ignis-greatsword.glb`) facing **FORWARD (`-Y` in Blender / `+Z` in Three.js)** and gripped cleanly at `(0,0,0)`.
+
+Export all 5 GLBs with `export_format='GLB', export_apply=True, export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE'`, verify non-empty files, triangle counts, and exact sockets, and report concisely.

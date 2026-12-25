@@ -1,0 +1,242 @@
+/**
+ * Procedural Web Audio API SFX Engine for Elemental Arena
+ * Synthesizes tactile obsidian stone slams, brass rings, blade strikes, trap shatters, and chimes.
+ */
+class SfxEngine {
+  private ctx: AudioContext | null = null;
+  private muted: boolean = false;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      this.muted = window.localStorage.getItem('ea_muted') === '1';
+    }
+  }
+
+  private getContext(): AudioContext | null {
+    if (this.muted || typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public toggleMute(): boolean {
+    this.muted = !this.muted;
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('ea_muted', this.muted ? '1' : '0');
+    }
+    return this.muted;
+  }
+
+  private playNoiseBurst(
+    ctx: AudioContext,
+    duration: number,
+    filterFreq: number,
+    filterType: BiquadFilterType,
+    volume: number,
+    delay = 0
+  ): void {
+    const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp((-i / bufferSize) * 4);
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(filterFreq, ctx.currentTime + delay);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume, ctx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    noise.start(ctx.currentTime + delay);
+    noise.stop(ctx.currentTime + delay + duration);
+  }
+
+  private playTone(
+    ctx: AudioContext,
+    type: OscillatorType,
+    startFreq: number,
+    endFreq: number,
+    duration: number,
+    volume: number,
+    delay = 0
+  ): void {
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(startFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + duration);
+
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(t);
+    osc.stop(t + duration + 0.02);
+  }
+
+  public playCardSelect(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playNoiseBurst(ctx, 0.07, 1900, 'bandpass', 0.09);
+    this.playTone(ctx, 'triangle', 520, 680, 0.06, 0.045);
+  }
+
+  public playCardSlam(isCombo = false): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    // Heavy stone-on-obsidian thud
+    this.playTone(ctx, 'sine', 135, 38, 0.24, 0.32);
+    this.playNoiseBurst(ctx, 0.14, 340, 'lowpass', 0.24);
+    // Subtle brass rim ring
+    this.playTone(ctx, 'triangle', 820, 740, 0.18, 0.05, 0.02);
+
+    if (isCombo) {
+      this.playTone(ctx, 'sine', 523.25, 523.25, 0.32, 0.09, 0.05);
+      this.playTone(ctx, 'sine', 659.25, 659.25, 0.36, 0.09, 0.11);
+      this.playTone(ctx, 'sine', 783.99, 1046.5, 0.45, 0.1, 0.17);
+    }
+  }
+
+  public playAttackStrike(heavy = false): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    // Blade slash swoosh
+    this.playNoiseBurst(ctx, 0.16, 2600, 'bandpass', 0.2);
+    // Impact punch
+    this.playTone(ctx, 'sawtooth', heavy ? 180 : 220, 42, heavy ? 0.36 : 0.22, heavy ? 0.28 : 0.18, 0.05);
+    this.playTone(ctx, 'sine', heavy ? 95 : 120, 28, heavy ? 0.45 : 0.26, heavy ? 0.38 : 0.24, 0.05);
+    if (heavy) {
+      this.playNoiseBurst(ctx, 0.35, 520, 'lowpass', 0.3, 0.06);
+    }
+  }
+
+  public playTrapTrigger(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    // Arcane shimmer + crystalline shatter
+    this.playTone(ctx, 'sawtooth', 310, 920, 0.22, 0.12);
+    this.playTone(ctx, 'triangle', 1480, 740, 0.34, 0.11, 0.08);
+    this.playTone(ctx, 'sine', 2093, 1244, 0.28, 0.08, 0.12);
+    this.playNoiseBurst(ctx, 0.24, 4200, 'highpass', 0.18, 0.06);
+  }
+
+  public playShieldGain(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    // Forged bronze bell/shield resonance
+    this.playTone(ctx, 'triangle', 440, 430, 0.38, 0.14);
+    this.playTone(ctx, 'sine', 880, 865, 0.32, 0.08, 0.02);
+    this.playTone(ctx, 'sine', 1318, 1290, 0.22, 0.04, 0.03);
+  }
+
+  public playHeal(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(ctx, 'sine', 523.25, 587.33, 0.28, 0.09, 0);
+    this.playTone(ctx, 'sine', 659.25, 783.99, 0.32, 0.09, 0.09);
+    this.playTone(ctx, 'sine', 1046.5, 1046.5, 0.42, 0.08, 0.18);
+  }
+
+  public playHeroSkill(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(ctx, 'sawtooth', 165, 330, 0.28, 0.11);
+    this.playTone(ctx, 'triangle', 330, 660, 0.38, 0.12, 0.08);
+    this.playNoiseBurst(ctx, 0.26, 1200, 'bandpass', 0.14, 0.05);
+  }
+
+  public playEndTurn(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    // Heavy brass medallion flip + subtle stone lock
+    this.playTone(ctx, 'triangle', 392, 293.66, 0.3, 0.14);
+    this.playTone(ctx, 'sine', 784, 587.33, 0.34, 0.07, 0.02);
+    this.playTone(ctx, 'sine', 110, 62, 0.18, 0.16, 0.03);
+  }
+
+  public playVictory(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const notes = [392, 493.88, 587.33, 783.99];
+    notes.forEach((n, i) => {
+      this.playTone(ctx, 'triangle', n, n, 0.55, 0.12, i * 0.11);
+      this.playTone(ctx, 'sine', n * 0.5, n * 0.5, 0.65, 0.08, i * 0.11);
+    });
+  }
+
+  public playDefeat(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const notes = [311.13, 277.18, 246.94, 196.0];
+    notes.forEach((n, i) => {
+      this.playTone(ctx, 'sawtooth', n, n * 0.98, 0.55, 0.08, i * 0.15);
+    });
+  }
+
+  public playPowerShowcase(element: 'fire' | 'water' | 'earth' | 'wind' | 'dark'): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    switch (element) {
+      case 'fire':
+        this.playNoiseBurst(ctx, 0.32, 650, 'bandpass', 0.16);
+        this.playTone(ctx, 'sawtooth', 140, 260, 0.3, 0.08);
+        break;
+      case 'water':
+        this.playTone(ctx, 'sine', 640, 960, 0.34, 0.07);
+        this.playTone(ctx, 'triangle', 1280, 1020, 0.3, 0.05, 0.06);
+        break;
+      case 'earth':
+        this.playTone(ctx, 'sine', 95, 52, 0.38, 0.22);
+        this.playTone(ctx, 'triangle', 220, 180, 0.26, 0.08, 0.03);
+        break;
+      case 'wind':
+        this.playNoiseBurst(ctx, 0.36, 2200, 'bandpass', 0.13);
+        this.playTone(ctx, 'triangle', 480, 760, 0.28, 0.06);
+        break;
+      case 'dark':
+        this.playTone(ctx, 'sawtooth', 240, 120, 0.38, 0.08);
+        this.playTone(ctx, 'sine', 520, 390, 0.32, 0.06, 0.05);
+        break;
+    }
+  }
+
+  public playDiceRoll(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    // Rhythmic stone-and-brass dice clatter bounces
+    const bounceDelays = [0, 0.14, 0.28, 0.44, 0.62, 0.82];
+    bounceDelays.forEach((d, idx) => {
+      const vol = Math.max(0.05, 0.2 - idx * 0.025);
+      this.playNoiseBurst(ctx, 0.055, 1600 - idx * 140, 'bandpass', vol, d);
+      this.playTone(ctx, 'triangle', 420 - idx * 30, 190, 0.06, vol * 0.55, d);
+    });
+  }
+}
+
+export const sfx = new SfxEngine();

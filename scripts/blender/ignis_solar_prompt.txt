@@ -1,0 +1,19 @@
+You are a senior 3D game character artist using Blender 5.1 via the connected `blender` MCP tool (`execute_blender_code`).
+
+TASK (fast, focused, matching `scripts/blender/ignis_astra.py` quality & exact socket contract):
+Read `c:/Users/ADMIN/Desktop/CARD GAME/scripts/blender/ignis_astra.py` to match exact proportions, ground level (`z=0`), Front=`-Y`, and articulated hierarchy (`hero_ignis_root`, `pedestal_ring`, `legs_group`, `torso_group`, `head_group`, `arm_r_group`, `arm_l_group`, `cape_group`, `socket_weapon_r`, `socket_weapon_l`).
+
+Build and export **2 NEW Marketplace assets** through Blender 5.1 MCP:
+1. **Alternate Full-Body Skin (`c:/Users/ADMIN/Desktop/CARD GAME/public/models/heroes/ignis-solar.glb`) — "Solar Brass Sovereign"**:
+   - Complete standalone full-body skin (includes integrated sculpted sunburst imperial shoulder pauldrons directly on `torso_group` — NO separate armor file needed!).
+   - Visually distinct from the dark obsidian Ignis: sculpted radiant ivory-enamel & burnished solar-gold plate armor (`ivory=(0.76,0.72,0.64)` metallic=0.18 roughness=0.35, `solar_gold=(0.90,0.68,0.22)` metallic=0.95 roughness=0.22), ornate sunburst halo-crown helmet with glowing amber-white visor slit, regal crimson-and-ivory double-layered split battle cape with gold trim, blazing solar-star chest emblem.
+   - Preserve exact node names (`hero_ignis_root`, `pedestal_ring`, `legs_group`, `torso_group`, `head_group`, `arm_r_group`, `arm_l_group`, `cape_group`, `socket_weapon_r`, `socket_weapon_l`) so our Three.js animations & weapon sockets work identically!
+
+2. **Alternate Weapon (`c:/Users/ADMIN/Desktop/CARD GAME/public/models/equipment/weapon-ignis-greatsword.glb`) — "Sunfire Claymore"**:
+   - Centered at grip `(0, 0, 0)` ready to mount into `socket_weapon_r`.
+   - **CRITICAL ORIENTATION:** Blade cutting edge MUST face **FORWARD (`-Y` in Blender, which exports to `+Z` in Three.js)** so the hero holds the sword cleanly forward!
+   - Massive stylized dark-fantasy greatsword (~1.75m length): leather-wrapped grip, spiked solar pommel, sweeping winged antique-brass crossguard with central glowing sun-gem, broad double-beveled obsidian-and-gold blade with glowing molten fuller ridge running down the center!
+
+3. Also check `public/models/equipment/weapon-ignis.glb` (the halberd): make sure its crescent axe blade faces **FORWARD (`-Y` in Blender / `+Z` in Three.js)** and re-export `weapon-ignis.glb` if its blade was facing sideways (`-X`)!
+
+Export all GLBs with `bpy.ops.export_scene.gltf(filepath=..., export_format='GLB', export_apply=True, export_yup=True, export_materials='EXPORT')`, verify file sizes & sockets, and reply concisely with triangle counts and confirmation. No Cycles render needed (we will inspect directly in Three.js).

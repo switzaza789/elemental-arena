@@ -1,0 +1,36 @@
+You are a senior 3D game character artist using Blender 5.1 via the connected `blender` MCP tool (`execute_blender_code`, `get_scene_summary`).
+
+GOAL:
+Sculpt a badass, stylized Dark-Fantasy Armored Warlord 3D model of **IGNIS** matching the attached reference image (`public/art/hero-ignis.jpg`), in DOTA 2 / Warcraft / Elden Ring low-mid poly game-asset quality, and export 3 modular `.glb` files for our React Three Fiber card game.
+
+STRICT ANTI-BLOBBY RULES (CRITICAL — user rejected primitive sphere/cylinder blobs!):
+- NEVER leave raw spheres or plain cylinders as limbs, torso, head, or pauldrons.
+- Build EVERY armor plate, chest cuirass, ab lames, waist faulds, faceted gothic greaves, pointed armored sabatons, gauntlets, helmet/war-crown, dragon-wing pauldrons, curved halberd axe-blade, and multi-fold cape using custom `bmesh` sculpted cross-sections, edge loops, extrusions, sharp ridges, chamfers/bevels, and subtle organic cloth folds!
+- Proportions: Heroic V-tapered dark-fantasy warlord (~1.90m tall), broad angular chest, narrow armored waist, dramatic horned/spiked open war-crown helmet with recessed shadowed face & glowing molten-orange eyes, billowing tattered crimson-black battle cloak with gold-trimmed hem, blazing lava core recessed inside sculpted gothic ribs on the chest.
+- Materials: Rich PBR Principled BSDF (dark charcoal-obsidian forged steel `base=(0.08,0.075,0.085)` metallic=0.65 roughness=0.38 — NOT pitch black; burnished antique brass `base=(0.82,0.58,0.22)` metallic=0.95 roughness=0.26; deep crimson battle cloth `base=(0.24,0.035,0.03)` roughness=0.82; glowing molten ember veins `emission=(1.0,0.32,0.04)` strength=5.0). Keep Blender 5.1 compatible (Principled BSDF sockets: `"Base Color"`, `"Metallic"`, `"Roughness"`, `"Emission Color"`, `"Emission Strength"`).
+
+EXACT MODULAR SOCKET & EXPORT CONTRACT (must match our Three.js loader):
+- Coordinates: Blender Z-up, Front faces `-Y`, resting on `z = 0`.
+- Export #1: `c:/Users/ADMIN/Desktop/CARD GAME/public/models/heroes/ignis.glb`
+  Hierarchy under `hero_ignis_root` (at 0,0,0):
+  - `pedestal_ring` (carved dark octagonal stone & brass ring base, z=0..0.10)
+  - `legs_group` (location `(0, 0, 0.10)`) — gothic sabatons, ridged greaves, spiked knee poleyns, armored cuisses, waist belt & layered fauld tassets
+  - `torso_group` (location `(0, 0, 0.96)`) — sculpted V-tapered gothic cuirass, segmented ab plates, recessed glowing ember chest core, brass trim
+    - `socket_armor` (Empty at `(0, 0, 0.42)` relative to `torso_group`)
+    - `socket_back` (Empty at `(0, 0.20, 0.44)` relative to `torso_group`)
+    - `cape_group` (location `(0, 0.20, 0.45)` relative to `torso_group`) — multi-fold sculpted flowing cloak with jagged lower hem
+    - `head_group` (location `(0, 0, 0.56)` relative to `torso_group`) — armored gorget, sculpted war-helmet, jagged obsidian-and-brass crown spikes/horns, glowing ember eyes, plus Empty `socket_helm` at `(0, 0, 0.26)`
+    - `arm_r_group` (location `(-0.34, 0, 0.44)` relative to `torso_group`) — articulated vambrace, elbow couter, sculpted gauntlet holding weapon grip, plus Empty `socket_weapon_r` at `(-0.08, -0.22, -0.50)` rotated `(25 deg, 0, 0)`
+    - `arm_l_group` (location `(0.34, 0, 0.44)` relative to `torso_group`) — matching left arm & gauntlet, plus Empty `socket_weapon_l` at `(0.08, -0.22, -0.50)` rotated `(25 deg, 0, 0)`
+- Export #2: `c:/Users/ADMIN/Desktop/CARD GAME/public/models/equipment/weapon-ignis.glb`
+  - Centered at grip `(0, 0, 0)` so it attaches directly to `socket_weapon_r`.
+  - Sculpt a lethal curved gothic molten war-halberd (~2.1m total length): faceted obsidian haft with brass grip rings, dragon-claw collar, sweeping crescent axe blade with beveled glowing magma cutting edge, wicked rear beak spike, fluted spearhead apex, and spiked counterweight pommel.
+- Export #3: `c:/Users/ADMIN/Desktop/CARD GAME/public/models/equipment/armor-ignis.glb`
+  - Centered at `(0, 0, 0)` so it attaches directly to `socket_armor`.
+  - Sculpt asymmetrical/layered volcanic dragon-plate pauldrons (3 overlapping curved jagged obsidian plates per shoulder, raised brass filigree ridges, upward swept draconic horn spikes, recessed glowing ember vents, and high flared battle collar).
+
+WORKFLOW VIA BLENDER MCP:
+1. Build and export the 3 `.glb` files using `execute_blender_code` on the connected Blender 5.1 MCP server (`bpy.ops.export_scene.gltf(filepath=..., export_format='GLB', export_apply=True, export_yup=True, export_materials='EXPORT')`).
+2. Assemble all 3 pieces together in Blender (parent armor to `socket_armor`, weapon to `socket_weapon_r`), set up dramatic studio 3-point lighting, and render a **Cycles CPU** preview (`scene.render.engine = 'CYCLES'`, `scene.cycles.device = 'CPU'`, `scene.cycles.samples = 24`, resolution `960x720`, 3/4 hero camera) to `c:/Users/ADMIN/Desktop/CARD GAME/scripts/blender/ignis_astra_preview.png`. Do NOT use EEVEE in headless mode.
+3. Also save the clean reusable generator script to `c:/Users/ADMIN/Desktop/CARD GAME/scripts/blender/ignis_astra.py` and verify all 3 `.glb` files exist and are non-empty.
+4. Reply with a concise summary of the exported files, poly counts, and preview path.
