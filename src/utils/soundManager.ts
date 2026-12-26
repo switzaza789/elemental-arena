@@ -24,7 +24,35 @@ class SoundManager {
   constructor() {
     if (typeof window !== 'undefined') {
       this.muted = window.localStorage.getItem('ea_muted') === '1';
+      const unlockOnce = () => {
+        this.unlock();
+        window.removeEventListener('pointerdown', unlockOnce);
+        window.removeEventListener('touchstart', unlockOnce);
+        window.removeEventListener('keydown', unlockOnce);
+      };
+      window.addEventListener('pointerdown', unlockOnce, { passive: true });
+      window.addEventListener('touchstart', unlockOnce, { passive: true });
+      window.addEventListener('keydown', unlockOnce, { passive: true });
     }
+  }
+
+  public unlock(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    try {
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+      // Play 1-sample silent buffer to unlock iOS Safari WebAudio on first gesture
+      const silent = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = silent;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // Ignore unlock errors on restricted contexts
+    }
+    this.preloadAll();
   }
 
   private getContext(): AudioContext | null {
