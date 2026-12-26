@@ -350,8 +350,9 @@ export const MobileBoardActionBar: React.FC<{
 export const CombatLogDrawer: React.FC<{
   open: boolean;
   entries: CombatLogEntry[];
+  opponentLabel?: string;
   onClose: () => void;
-}> = ({ open, entries, onClose }) => (
+}> = ({ open, entries, opponentLabel = 'AI', onClose }) => (
   <AnimatePresence>
     {open && (
       <motion.div
@@ -395,7 +396,7 @@ export const CombatLogDrawer: React.FC<{
                       {badge.label}
                     </span>
                     <span className="text-[#8e8068]">
-                      T{entry.turn} • {entry.actor === 'player' ? 'คุณ' : 'AI'}
+                      T{entry.turn} • {entry.actor === 'player' ? 'คุณ' : opponentLabel}
                     </span>
                   </div>
                   <p className="text-[#e6dcc6]">{entry.message}</p>
@@ -413,9 +414,10 @@ export const MatchResultOverlay: React.FC<{
   gameState: GameState;
   visible: boolean;
   prefersReducedMotion: boolean;
+  opponentLabel?: string;
   onRematch: () => void;
   onExit: () => void;
-}> = ({ gameState, visible, prefersReducedMotion, onRematch, onExit }) => {
+}> = ({ gameState, visible, prefersReducedMotion, opponentLabel = 'AI', onRematch, onExit }) => {
   const player = gameState.players.player;
   const ai = gameState.players.ai;
   return (
@@ -458,7 +460,7 @@ export const MatchResultOverlay: React.FC<{
                 </div>
               </div>
               <div>
-                <div className="text-[#9e8f75]">HP ของ AI</div>
+                <div className="text-[#9e8f75]">HP ของ {opponentLabel}</div>
                 <div className="font-display mt-0.5 text-lg font-extrabold text-[#fda4af] tabular-nums">
                   {ai.hp.toLocaleString()}
                 </div>

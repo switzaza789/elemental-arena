@@ -860,6 +860,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     setIsMuted(nextMuted);
   };
 
+  const opponentLabel = isPvp ? 'คู่ต่อสู้' : 'AI';
+
   const activePrompt = useMemo(() => {
     if (isDiceActive) return null;
     if (statusError) return { text: statusError, isError: true };
@@ -869,27 +871,27 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     }
     if (skillTargeting) {
       if (player.hero.id === 'ignis') {
-        return { text: 'เลือกการ์ดหรือฮีโร่ AI เพื่อยิงหอกเพลิง 400 DMG', isError: false };
+        return { text: `เลือกการ์ดหรือฮีโร่${opponentLabel} เพื่อยิงหอกเพลิง 400 DMG`, isError: false };
       }
       if (player.hero.id === 'marina') {
-        return { text: 'เลือกการ์ดโจมตีของ AI เพื่อแช่แข็ง (+200 HP)', isError: false };
+        return { text: `เลือกการ์ดโจมตีของ${opponentLabel} เพื่อแช่แข็ง (+200 HP)`, isError: false };
       }
       if (player.hero.id === 'umbra') {
-        return { text: 'เลือกการ์ดบัฟของ AI เพื่อทำลายด้วยโซ่เงา', isError: false };
+        return { text: `เลือกการ์ดบัฟของ${opponentLabel} เพื่อทำลายด้วยโซ่เงา`, isError: false };
       }
     }
     if (selectedAttackerSlot !== null) {
       return {
         text: aiHasGuard
           ? 'ศัตรูมีการ์ดป้องกัน (GUARD) — ต้องตีเกราะให้แตกก่อนถึงจะตีฮีโร่ได้'
-          : 'คลิกเป้าหมายสีแดงบนสนาม (การ์ดหรือฮีโร่ 3D ของ AI) เพื่อโจมตี',
+          : `คลิกเป้าหมายสีแดงบนสนาม (การ์ดหรือฮีโร่ 3D ของ${opponentLabel}) เพื่อโจมตี`,
         isError: false,
       };
     }
     if (selectedHandInst) {
       return {
         text: selectedHandInst.card.isInstant
-          ? 'กดปุ่ม "ระเบิดเกราะ" ด้านขวาล่างเพื่อยิงดาเมจรวมใส่ฮีโร่ AI'
+          ? `กดปุ่ม "ระเบิดเกราะ" ด้านขวาล่างเพื่อยิงดาเมจรวมใส่ฮีโร่${opponentLabel}`
           : `คลิกช่อง I–V ที่เรืองแสงบนสนามเพื่อลง "${selectedHandInst.card.name}"`,
         isError: false,
       };
@@ -939,6 +941,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     selectedAttackerSlot,
     aiHasGuard,
     selectedHandInst,
+    opponentLabel,
   ]);
 
   const showTurn1Checklist =
@@ -1310,7 +1313,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                   >
                     <Swords className="h-3.5 w-3.5" />
                     <span className="font-serif-th text-[9.5px] font-black leading-tight">
-                      {isPlayerTurn ? 'จบเทิร์น' : 'AI'}
+                      {isPlayerTurn ? 'จบเทิร์น' : isPvp ? 'คู่ต่อสู้' : 'AI'}
                     </span>
                   </motion.button>
                 </div>
@@ -1344,6 +1347,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       <CombatLogDrawer
         open={showLogDrawer}
         entries={gameState.combatLog}
+        opponentLabel={opponentLabel}
         onClose={() => setShowLogDrawer(false)}
       />
 
@@ -1352,6 +1356,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         gameState={gameState}
         visible={gameState.phase === 'game_over' && !isDiceActive}
         prefersReducedMotion={Boolean(prefersReducedMotion)}
+        opponentLabel={opponentLabel}
         onRematch={handleRematch}
         onExit={onExitToHeroSelect}
       />

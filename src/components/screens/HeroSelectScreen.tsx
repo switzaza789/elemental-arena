@@ -42,7 +42,6 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
   const [waitingRoomCode, setWaitingRoomCode] = useState<string | null>(null);
   const [pvpError, setPvpError] = useState<string | null>(null);
   const [pvpBusy, setPvpBusy] = useState(false);
-  const [pvpWaking, setPvpWaking] = useState(false);
   const pvpClientRef = useRef<PvpClient | null>(null);
   const equipmentRef = useRef<HeroEquipmentSelection>(DEFAULT_HERO_EQUIPMENT.ignis);
   const [equipmentByHero, setEquipmentByHero] = useState<Record<HeroId, HeroEquipmentSelection>>(
@@ -82,7 +81,6 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
     pvpClientRef.current = null;
     setWaitingRoomCode(null);
     setPvpBusy(false);
-    setPvpWaking(false);
     setPvpError(null);
   };
 
@@ -90,33 +88,24 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
     if (!onStartPvp) return;
     setPvpError(null);
     setPvpBusy(true);
-    setPvpWaking(false);
     pvpClientRef.current?.close();
     const client = new PvpClient();
     pvpClientRef.current = client;
-
-    client.setStatusListener((status) => {
-      setPvpWaking(status === 'waking');
-    });
 
     client.subscribe((msg) => {
       if (msg.type === 'ROOM_CREATED') {
         setWaitingRoomCode(msg.roomCode);
         setPvpBusy(false);
-        setPvpWaking(false);
       } else if (msg.type === 'ERROR') {
         setPvpError(msg.message);
         setPvpBusy(false);
-        setPvpWaking(false);
         setWaitingRoomCode(null);
       } else if (msg.type === 'STATE_SYNC') {
         const handedClient = pvpClientRef.current;
         pvpClientRef.current = null;
         setWaitingRoomCode(null);
         setPvpBusy(false);
-        setPvpWaking(false);
         if (handedClient) {
-          handedClient.setStatusListener(null);
           onStartPvp(
             {
               roomCode: msg.roomCode,
@@ -139,7 +128,6 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
     promise.catch((err: unknown) => {
       setPvpError(err instanceof Error ? err.message : 'เชื่อมต่อเซิร์ฟเวอร์ PvP ไม่สำเร็จ');
       setPvpBusy(false);
-      setPvpWaking(false);
       client.close();
       pvpClientRef.current = null;
     });
@@ -462,18 +450,6 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
               </div>
             ) : (
               <div className="space-y-2">
-                {pvpBusy && pvpWaking && (
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-400/60 bg-[#2b210b]/90 px-3 py-1.5 text-xs font-semibold text-amber-200">
-                    <span>กำลังปลุกเซิร์ฟเวอร์... (ครั้งแรกอาจใช้เวลา 30–50 วิ)</span>
-                    <button
-                      type="button"
-                      onClick={cancelPvpWaiting}
-                      className="shrink-0 cursor-pointer rounded border border-amber-400/40 px-2 py-0.5 text-[11px] text-amber-100 hover:bg-amber-900/60"
-                    >
-                      ยกเลิก
-                    </button>
-                  </div>
-                )}
                 {pvpError && (
                   <div className="rounded-lg border border-rose-500/70 bg-[#2f0f15] px-3 py-1.5 text-xs font-semibold text-rose-200">
                     {pvpError}
@@ -486,11 +462,7 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
                     onClick={() => startPvpClient('create')}
                     className="brass-button font-serif-th flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold disabled:opacity-50"
                   >
-                    {pvpBusy
-                      ? pvpWaking
-                        ? 'กำลังปลุกเซิร์ฟเวอร์...'
-                        : 'กำลังเชื่อมต่อ...'
-                      : 'สร้างห้อง 4 หลัก'}
+                    {pvpBusy ? 'กำลังเชื่อมต่อเซิร์ฟเวอร์...' : 'สร้างห้อง 4 หลัก'}
                   </button>
                   <div className="flex flex-1 gap-1.5">
                     <input
