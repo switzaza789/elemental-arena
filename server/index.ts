@@ -29,6 +29,6 @@ wss.on('connection', (ws) => {
   });
 });
 
-server.listen(PORT, () => {
-  process.stdout.write(`Elemental Arena PvP WS Server listening on :${PORT}\n`);
+server.listen(PORT, '0.0.0.0', () => {
+  process.stdout.write(`Elemental Arena PvP WS Server listening on 0.0.0.0:${PORT}\n`);
 });
