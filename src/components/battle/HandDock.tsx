@@ -58,7 +58,13 @@ export const HandDock: React.FC<HandDockProps> = ({
         )}
       </AnimatePresence>
 
-      <div className="relative flex w-full max-w-full items-end justify-start overflow-x-auto pb-1 pt-4 md:justify-center md:overflow-visible md:pt-0 tactical-scroll">
+      <div
+        className={`relative flex w-full max-w-full items-end pb-1 tactical-scroll ${
+          isMobile
+            ? 'justify-start overflow-x-auto pt-3'
+            : 'justify-center overflow-visible pt-0'
+        }`}
+      >
         {handCount === 0 ? (
           <div className="obsidian-panel mx-auto rounded-full px-4 py-1.5 text-xs text-[#b5a485]">
             ไม่มีการ์ดบนมือ (จั่วเพิ่ม 2 ใบต้นเทิร์นหน้า)
