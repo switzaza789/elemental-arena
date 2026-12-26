@@ -1,0 +1,17 @@
+name = "elemental-arena-pvp"
+main = "server/cfWorker.ts"
+compatibility_date = "2026-04-01"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[[durable_objects.bindings]]
+name = "ARENA_SERVER"
+class_name = "ArenaServerDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ArenaServerDO"]

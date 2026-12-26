@@ -1,5 +1,3 @@
-import crypto from 'node:crypto';
-import type { WebSocket } from 'ws';
 import {
   createInitialGameState,
   dispatchAction,
@@ -16,10 +14,18 @@ import {
 } from '../shared/protocol/pvp';
 import type { FiveSlotBoard, GameState, HeroId, PlayerId } from '../shared/types/game';
 
+export interface PvpSocket {
+  readonly readyState: number;
+  send(data: string): void;
+  close?(code?: number, reason?: string): void;
+}
+
+const WS_READY_STATE_OPEN = 1;
+
 interface SeatSlot {
   heroId: HeroId;
   token: string;
-  ws: WebSocket | null;
+  ws: PvpSocket | null;
   disconnectTimer: ReturnType<typeof setTimeout> | null;
   reconnectDeadlineMs: number | null;
 }
@@ -93,15 +99,15 @@ export function projectEventsForSeat(events: EngineEvent[], seat: PlayerId): Eng
   });
 }
 
-function sendMsg(ws: WebSocket | null, msg: ServerPvpMessage): void {
-  if (ws && ws.readyState === ws.OPEN) {
+function sendMsg(ws: PvpSocket | null, msg: ServerPvpMessage): void {
+  if (ws && ws.readyState === WS_READY_STATE_OPEN) {
     ws.send(JSON.stringify(msg));
   }
 }
 
 export class PvpRoomManager {
   private rooms = new Map<string, Room>();
-  private socketMeta = new Map<WebSocket, { roomCode: string; seat: PlayerId }>();
+  private socketMeta = new Map<PvpSocket, { roomCode: string; seat: PlayerId }>();
 
   private generateRoomCode(): string {
     for (let i = 0; i < 100; i += 1) {
@@ -112,7 +118,9 @@ export class PvpRoomManager {
   }
 
   private createToken(): string {
-    return crypto.randomBytes(16).toString('hex');
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   }
 
   private clearTurnTimer(room: Room): void {
@@ -168,7 +176,7 @@ export class PvpRoomManager {
     }
   }
 
-  handleMessage(ws: WebSocket, raw: string): void {
+  handleMessage(ws: PvpSocket, raw: string): void {
     let msg: ClientPvpMessage;
     try {
       msg = JSON.parse(raw) as ClientPvpMessage;
@@ -304,7 +312,7 @@ export class PvpRoomManager {
     }
   }
 
-  handleDisconnect(ws: WebSocket): void {
+  handleDisconnect(ws: PvpSocket): void {
     const meta = this.socketMeta.get(ws);
     if (!meta) return;
     this.socketMeta.delete(ws);
