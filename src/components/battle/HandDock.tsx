@@ -41,7 +41,7 @@ export const HandDock: React.FC<HandDockProps> = ({
   return (
     <div
       aria-label="การ์ดบนมือของคุณ"
-      className="pointer-events-auto relative mx-auto flex w-full flex-1 flex-col items-center justify-end overflow-visible"
+      className="pointer-events-auto relative mx-auto flex w-full min-w-0 flex-1 flex-col items-center justify-end overflow-visible"
     >
       {/* Floating Synergy & Missing Piece Hint Pill above Hand */}
       <AnimatePresence>
@@ -58,7 +58,7 @@ export const HandDock: React.FC<HandDockProps> = ({
         )}
       </AnimatePresence>
 
-      <div className="relative flex w-full items-end justify-start overflow-x-auto pb-1 pt-5 md:justify-center md:overflow-visible md:pt-0 tactical-scroll">
+      <div className="relative flex w-full max-w-full items-end justify-start overflow-x-auto pb-1 pt-4 md:justify-center md:overflow-visible md:pt-0 tactical-scroll">
         {handCount === 0 ? (
           <div className="obsidian-panel mx-auto rounded-full px-4 py-1.5 text-xs text-[#b5a485]">
             ไม่มีการ์ดบนมือ (จั่วเพิ่ม 2 ใบต้นเทิร์นหน้า)
@@ -127,7 +127,7 @@ export const HandDock: React.FC<HandDockProps> = ({
                     zIndex: isSelected ? 40 : isHovered ? 35 : 10 + index,
                   }}
                   className={`relative shrink-0 transition-transform duration-200 ease-out ${
-                    isMobile ? 'h-[168px] w-[126px] snap-center' : 'h-[192px] w-[142px]'
+                    isMobile ? 'h-[138px] w-[104px] snap-center' : 'h-[192px] w-[142px]'
                   }`}
                 >
                   {isRareOrFinisher && !isMobile ? (

@@ -105,13 +105,13 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   const prefersReducedMotion = useReducedMotion();
   const isPvp = Boolean(pvpSession);
 
-  // Responsive mobile viewport tracking
+  // Responsive mobile viewport tracking (covers both portrait <768w and landscape phones <520h)
   const [isMobile, setIsMobile] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+    typeof window !== 'undefined' ? window.innerWidth < 768 || window.innerHeight < 520 : false
   );
 
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 768);
+    const onResize = () => setIsMobile(window.innerWidth < 768 || window.innerHeight < 520);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -1024,7 +1024,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             onClickTarget={() => handleTargetEnemy({ kind: 'hero' })}
           />
 
-          <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div className="pointer-events-auto flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-1.5">
             {isPvp && pvpSession && (
               <span
                 className={`obsidian-panel font-display whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold tracking-wider ${
@@ -1108,7 +1108,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
-              className={`pointer-events-none fixed left-1/2 top-14 sm:top-16 z-30 flex max-w-[92vw] -translate-x-1/2 items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11px] sm:text-xs font-semibold shadow-xl backdrop-blur-sm ${
+              className={`pointer-events-none fixed left-1/2 top-[88px] md:top-16 z-30 flex max-w-[92vw] -translate-x-1/2 items-center gap-1.5 rounded-full border px-3.5 py-1 text-[11px] sm:text-xs font-semibold shadow-xl backdrop-blur-sm ${
                 activePrompt.isError
                   ? 'border-rose-500/80 bg-[#350d12]/95 text-rose-200'
                   : 'border-[#c89b3c]/60 bg-[#141116]/90 text-[#f3e5c5]'

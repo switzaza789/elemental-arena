@@ -17,9 +17,15 @@
   body,
   #root {
     height: 100%;
+    overscroll-behavior: none;
     background-color: var(--obsidian-deep);
     color: var(--parchment);
     font-family: 'Sarabun', 'Noto Serif Thai', system-ui, sans-serif;
+  }
+
+  body {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   ::selection {

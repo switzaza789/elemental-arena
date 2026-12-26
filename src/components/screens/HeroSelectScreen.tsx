@@ -37,9 +37,18 @@ const HERO_HOLO_PRESET: Record<HeroId, HoloPreset> = {
 export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame, onStartPvp }) => {
   const [selectedHeroId, setSelectedHeroId] = useState<HeroId>('ignis');
   const [aiHeroChoice, setAiHeroChoice] = useState<HeroId | 'random'>('random');
-  const [playMode, setPlayMode] = useState<'ai' | 'pvp'>('ai');
-  const [roomCodeInput, setRoomCodeInput] = useState('');
+  const [playMode, setPlayMode] = useState<'ai' | 'pvp'>(() => {
+    if (typeof window === 'undefined') return 'ai';
+    const room = new URLSearchParams(window.location.search).get('room')?.trim() ?? '';
+    return /^\d{4}$/.test(room) ? 'pvp' : 'ai';
+  });
+  const [roomCodeInput, setRoomCodeInput] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    const room = new URLSearchParams(window.location.search).get('room')?.trim() ?? '';
+    return /^\d{4}$/.test(room) ? room : '';
+  });
   const [waitingRoomCode, setWaitingRoomCode] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
   const [pvpError, setPvpError] = useState<string | null>(null);
   const [pvpBusy, setPvpBusy] = useState(false);
   const pvpClientRef = useRef<PvpClient | null>(null);
@@ -76,10 +85,20 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
     };
   }, [waitingRoomCode]);
 
+  const handleCopyInviteLink = () => {
+    if (!waitingRoomCode || typeof window === 'undefined') return;
+    const url = `${window.location.origin}${window.location.pathname}?room=${waitingRoomCode}`;
+    void navigator.clipboard?.writeText(url).then(() => {
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 2000);
+    });
+  };
+
   const cancelPvpWaiting = () => {
     pvpClientRef.current?.close();
     pvpClientRef.current = null;
     setWaitingRoomCode(null);
+    setCopiedInvite(false);
     setPvpBusy(false);
     setPvpError(null);
   };
@@ -105,6 +124,9 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
         pvpClientRef.current = null;
         setWaitingRoomCode(null);
         setPvpBusy(false);
+        if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
+          window.history.replaceState(null, '', window.location.pathname);
+        }
         if (handedClient) {
           onStartPvp(
             {
@@ -202,7 +224,7 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
       </button>
 
       {/* Top Display Title */}
-      <header className="relative z-10 text-center">
+      <header className="relative z-10 pt-9 text-center sm:pt-0">
         <h1 className="font-display text-2xl sm:text-5xl font-black tracking-[0.06em] text-[#f2dfae] drop-shadow-[0_4px_24px_rgba(0,0,0,0.95)]">
           ELEMENTAL ARENA
         </h1>
@@ -440,13 +462,22 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
                   {waitingRoomCode}
                 </div>
                 <div className="mt-1 text-[11px] text-[#cbd5e1]">กำลังรอผู้เล่นคนที่ 2 เข้าร่วม...</div>
-                <button
-                  type="button"
-                  onClick={cancelPvpWaiting}
-                  className="mt-2.5 cursor-pointer rounded-lg border border-rose-500/60 bg-[#2d1016] px-3 py-1 text-xs font-bold text-rose-200 hover:bg-rose-700 hover:text-white"
-                >
-                  ยกเลิกห้อง
-                </button>
+                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyInviteLink}
+                    className="cursor-pointer rounded-lg border border-[#38bdf8]/70 bg-[#0c3048] px-3 py-1 text-xs font-bold text-[#e0f2fe] hover:bg-[#0e4060]"
+                  >
+                    {copiedInvite ? 'คัดลอกลิงก์แล้ว!' : 'คัดลอกลิงก์เชิญเพื่อน'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={cancelPvpWaiting}
+                    className="cursor-pointer rounded-lg border border-rose-500/60 bg-[#2d1016] px-3 py-1 text-xs font-bold text-rose-200 hover:bg-rose-700 hover:text-white"
+                  >
+                    ยกเลิกห้อง
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="space-y-2">
