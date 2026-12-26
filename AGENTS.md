@@ -11,6 +11,7 @@
 - Always bake `<ContactShadows frames={1} />` and keep `<Canvas dpr={[1, 1.5]} gl={{ powerPreference: 'high-performance', antialias: false }}>` + `<EffectComposer multisampling={0}>`.
 - Never call React `setState` inside `useFrame`; drive camera shake, hit flashes, and projectiles via refs (`ArenaImpulseBus`).
 - Cache procedural/loaded textures globally and dispose temporary geometries/materials on unmount.
+- Reference official Three.js r187 examples and addons (`three/examples/jsm/...`, `https://github.com/mrdoob/three.js`) for shaders, VFX, instancing, and loaders — import directly from the installed `three` package without cloning the repo.
 
 ## 3. 3D Assets & Blender 5.1 Pipeline
 - **Never replace missing `.glb` props or PBR textures with primitive geometry or brick CanvasTextures.** If required files in `assets/props/` or `public/` are missing, stop and report exact paths.
