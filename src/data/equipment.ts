@@ -40,6 +40,7 @@ export const HERO_SKINS: Readonly<Record<string, HeroSkinAsset>> = {
     heroId: 'ignis',
     name: 'จอมทัพศิลาเพลิง (Obsidian)',
     bodyModelUrl: '/models/heroes/ignis.glb',
+    integratedArmorUrl: '/models/equipment/armor-ignis.glb',
     rarity: 'rare',
   },
   skin_ignis_solar: {

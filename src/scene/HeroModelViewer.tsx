@@ -2,6 +2,7 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useAnimations, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { sfx } from '../audio/sfxEngine';
 import {
   DEFAULT_HERO_EQUIPMENT,
@@ -141,7 +142,7 @@ function HeroModelViewerInner({
   }, []);
 
   const { clonedBody, flashableMaterials } = useMemo(() => {
-    const c = scene.clone(true);
+    const c = cloneSkinned(scene);
     const hiddenAncestors = new Set<THREE.Object3D>();
     const mats: Array<{
       mat: THREE.MeshStandardMaterial;
