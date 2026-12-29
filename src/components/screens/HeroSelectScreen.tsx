@@ -5,12 +5,7 @@ import { sfx } from '../../audio/sfxEngine';
 import { soundManager } from '../../utils/soundManager';
 import { PvpClient } from '../../net/pvpClient';
 import type { PvpMatchSession } from './BattleScreen';
-import {
-  ALL_WEAPONS,
-  DEFAULT_HERO_EQUIPMENT,
-  getSkinsForHero,
-  type HeroEquipmentSelection,
-} from '../../data/equipment';
+import { DEFAULT_HERO_EQUIPMENT, type HeroEquipmentSelection } from '../../data/equipment';
 import { HEROES } from '../../data/heroes';
 import { SanctuaryHeroScene } from '../../scene/SanctuaryHeroScene';
 import type { Hero, HeroId } from '../../types/game';
@@ -53,16 +48,6 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
   const [pvpBusy, setPvpBusy] = useState(false);
   const pvpClientRef = useRef<PvpClient | null>(null);
   const equipmentRef = useRef<HeroEquipmentSelection>(DEFAULT_HERO_EQUIPMENT.ignis);
-  const [equipmentByHero, setEquipmentByHero] = useState<Record<HeroId, HeroEquipmentSelection>>(
-    () => ({
-      ignis: { ...DEFAULT_HERO_EQUIPMENT.ignis },
-      marina: { ...DEFAULT_HERO_EQUIPMENT.marina },
-      terra: { ...DEFAULT_HERO_EQUIPMENT.terra },
-      aero: { ...DEFAULT_HERO_EQUIPMENT.aero },
-      umbra: { ...DEFAULT_HERO_EQUIPMENT.umbra },
-    })
-  );
-  const [is3DShowcaseActive, setIs3DShowcaseActive] = useState(false);
   const [tapPulse, setTapPulse] = useState(true);
   const [showGuide, setShowGuide] = useState(false);
   const [isMuted, setIsMuted] = useState<boolean>(() => sfx.isMuted());
@@ -75,8 +60,7 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
   };
 
   const selectedHero: Hero = HEROES.find((h) => h.id === selectedHeroId) ?? HEROES[0];
-  const activeEquipment = equipmentByHero[selectedHeroId];
-  const heroSkins = getSkinsForHero(selectedHeroId);
+  const activeEquipment = DEFAULT_HERO_EQUIPMENT[selectedHeroId];
 
   useEffect(() => {
     equipmentRef.current = activeEquipment;
@@ -162,22 +146,6 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
     });
   };
 
-  const handleSelectSkin = (skinId: string) => {
-    soundManager.play('ui_click', 0.6, () => sfx.playCardSelect());
-    setEquipmentByHero((prev) => ({
-      ...prev,
-      [selectedHeroId]: { ...prev[selectedHeroId], skinId },
-    }));
-  };
-
-  const handleSelectWeapon = (weaponId: string | null) => {
-    soundManager.play('ui_click', 0.6, () => sfx.playCardSelect());
-    setEquipmentByHero((prev) => ({
-      ...prev,
-      [selectedHeroId]: { ...prev[selectedHeroId], weaponId },
-    }));
-  };
-
   useEffect(() => {
     if (!tapPulse) return;
     const t = window.setTimeout(() => setTapPulse(false), 2400);
@@ -210,13 +178,12 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
 
   return (
     <div className="pointer-events-none relative flex min-h-screen w-full flex-col justify-between overflow-x-hidden px-3 py-4 sm:px-8 sm:py-6 text-[#ece5d5]">
-      {/* Interactive Live 3D Stone Sanctuary + Blender Sculpted Modular Hero Model */}
+      {/* Interactive 2.5D Parallax Sanctuary Stage */}
       <SanctuaryHeroScene
         heroId={selectedHero.id}
         equipment={activeEquipment}
         element={selectedHero.element}
         forceShowcase={tapPulse}
-        onHeroHoverChange={setIs3DShowcaseActive}
         onHeroTap={handleTriggerShowcase}
       />
 
@@ -252,7 +219,7 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
       <main className="relative z-10 mx-auto my-3 grid w-full max-w-6xl flex-1 grid-cols-1 items-end gap-4 lg:grid-cols-[minmax(0,1fr)_480px] lg:items-center">
         {/* Left Stage Space (auto-plays action entrance on load & hero switch; no hover prompt needed) */}
         <div className="flex min-h-[250px] sm:min-h-[340px] flex-col items-center justify-end pb-2 lg:min-h-[420px]">
-          {(is3DShowcaseActive || tapPulse) && (
+          {tapPulse && (
             <div className="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-[#f4cd71] bg-[#362409]/85 px-3.5 py-1.5 text-xs font-bold text-[#fef08a] shadow-lg backdrop-blur-sm">
               <Sparkles className="h-3.5 w-3.5 text-[#f0c76e]" />
               {selectedHero.name} • ธาตุ{selectedHero.elementLabel}
@@ -310,56 +277,6 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
               <p className="font-serif-th text-xs sm:text-sm text-[#c5b28e]">
                 {selectedHero.title} • ธาตุ{selectedHero.elementLabel} ({selectedHero.playstyle})
               </p>
-
-              {/* 2-Slot Marketplace Swapper: Full-Body Skin + Swappable Weapon */}
-              <div className="mt-2 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="mr-0.5 text-[10px] font-bold text-[#a99878]">ชุด/สกิน:</span>
-                  {heroSkins.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => handleSelectSkin(s.id)}
-                      className={`cursor-pointer rounded border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                        activeEquipment.skinId === s.id
-                          ? 'border-[#e5bd66] bg-[#36260d] text-[#fae3a8]'
-                          : 'border-[#3a3228] bg-[#141115] text-[#9f9177] hover:text-[#ece5d5]'
-                      }`}
-                    >
-                      {s.name}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="mr-0.5 text-[10px] font-bold text-[#a99878]">อาวุธ:</span>
-                  {ALL_WEAPONS.map((w) => (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => handleSelectWeapon(w.id)}
-                      className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
-                        activeEquipment.weaponId === w.id
-                          ? 'border-[#e5bd66] bg-[#36260d] text-[#fae3a8]'
-                          : 'border-[#3a3228] bg-[#141115] text-[#9f9177] hover:text-[#ece5d5]'
-                      }`}
-                    >
-                      {w.name}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => handleSelectWeapon(null)}
-                    className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
-                      activeEquipment.weaponId === null
-                        ? 'border-[#e5bd66] bg-[#36260d] text-[#fae3a8]'
-                        : 'border-[#3a3228] bg-[#141115] text-[#8a7d66] hover:text-[#ece5d5]'
-                    }`}
-                  >
-                    มือเปล่า
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
 
