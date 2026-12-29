@@ -51,7 +51,7 @@ export const HandDock: React.FC<HandDockProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 6 }}
             transition={{ duration: 0.14 }}
-            className="pointer-events-none mb-2 max-w-[92vw] rounded-full border border-[#e5bd66]/75 bg-[#141019]/95 px-3.5 py-1 text-center text-[11px] font-bold text-[#f7e2a8] shadow-[0_8px_22px_rgba(0,0,0,0.88)] backdrop-blur-sm"
+            className="pointer-events-none relative z-50 mb-9 max-w-[92vw] rounded-full border border-[#e5bd66]/75 bg-[#141019]/95 px-3.5 py-1 text-center text-[11px] font-bold text-[#f7e2a8] shadow-[0_8px_22px_rgba(0,0,0,0.88)] backdrop-blur-sm"
           >
             {activeSynergyHint}
           </motion.div>
