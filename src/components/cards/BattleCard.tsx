@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Flame, Heart, Search, Shield, Snowflake, Sparkles, Swords, Trash2 } from 'lucide-react';
 import { CARD_BACK_ART_URL } from '../../data/cards';
+import { renderColoredEffectText } from '../../utils/highlightEffectText';
 import type { BoardCard, Card, CardType } from '../../types/game';
 
 export const CARD_TYPE_FRAME: Record<
@@ -302,7 +303,7 @@ export const BattleCard: React.FC<BattleCardProps> = ({
                   : 'text-[9.5px] line-clamp-3'
             }`}
           >
-            {card.description}
+            {renderColoredEffectText(card.description)}
           </p>
 
           {isInspect && (
