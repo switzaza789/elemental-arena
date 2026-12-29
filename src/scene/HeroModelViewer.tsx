@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { useAnimations, useGLTF } from '@react-three/drei';
+import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { sfx } from '../audio/sfxEngine';
@@ -225,8 +225,23 @@ function HeroModelViewerInner({
   }, [scene, hidePedestal]);
 
   // Automatic 6-Clip Blender NLA Animation State Machine:
-  // Priority: Defeat/Victory > Hit (triggered in useFrame) > CastSkill > Showcase > Idle
-  const { actions } = useAnimations(animations, modelAnchorRef);
+  // Isolated per-instance mixer + cloned clips prevent stale Lobby/Battle bindings and A-pose freeze.
+  const { mixer, actions } = useMemo(() => {
+    const m = new THREE.AnimationMixer(clonedBody);
+    const map: Record<string, THREE.AnimationAction> = {};
+    for (const clip of animations) {
+      map[clip.name] = m.clipAction(clip.clone(), clonedBody);
+    }
+    return { mixer: m, actions: map };
+  }, [clonedBody, animations]);
+
+  useEffect(() => {
+    return () => {
+      mixer.stopAllAction();
+      mixer.uncacheRoot(clonedBody);
+    };
+  }, [mixer, clonedBody]);
+
   const hasBakedIdle = Boolean(actions?.Idle);
   const hasBakedShowcase = Boolean(actions?.Showcase);
   const hitClipTriggeredRef = useRef(false);
@@ -263,7 +278,8 @@ function HeroModelViewerInner({
       nextAction.clampWhenFinished = false;
     }
     nextAction.fadeIn(0.2).play();
-  }, [actions, desiredClipName]);
+    mixer.update(0);
+  }, [actions, desiredClipName, mixer]);
 
   const parts = useMemo(() => {
     const findExact = (name: string): THREE.Object3D | null => {
@@ -308,6 +324,7 @@ function HeroModelViewerInner({
 
   // Fallback procedural idle & showcase motion when the .glb has no embedded Idle/Showcase clips
   useFrame(({ clock }, delta) => {
+    mixer.update(Math.min(delta, 0.05));
     const t = clock.elapsedTime;
     const targetPower = showcaseActive ? 1 : 0;
     powerProgress.current = THREE.MathUtils.lerp(

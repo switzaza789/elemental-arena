@@ -106,6 +106,7 @@ export const WEAPON_CATALOG: Readonly<Record<string, WeaponAsset>> = {
     name: 'โล่ปราการศิลา',
     modelUrl: '/models/equipment/weapon-terra.glb',
     socketName: 'socket_weapon_l',
+    mountRotation: [0, Math.PI, 0],
     rarity: 'legendary',
   },
   weapon_aero_sabers: {
