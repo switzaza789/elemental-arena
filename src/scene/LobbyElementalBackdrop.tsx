@@ -64,23 +64,43 @@ export const LOBBY_ELEMENT_ATMOSPHERE: Record<
   },
 };
 
+function applyBoxUvs(geom: THREE.BufferGeometry, uvScale: number): THREE.BufferGeometry {
+  const cloned = geom.clone();
+  if (!cloned.attributes.normal) {
+    cloned.computeVertexNormals();
+  }
+  const pos = cloned.attributes.position;
+  const norm = cloned.attributes.normal;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ax = Math.abs(norm.getX(i));
+    const ay = Math.abs(norm.getY(i));
+    const az = Math.abs(norm.getZ(i));
+    if (ay >= ax && ay >= az) {
+      uvs[i * 2] = x * uvScale;
+      uvs[i * 2 + 1] = z * uvScale;
+    } else if (ax >= ay && ax >= az) {
+      uvs[i * 2] = z * uvScale;
+      uvs[i * 2 + 1] = y * uvScale;
+    } else {
+      uvs[i * 2] = x * uvScale;
+      uvs[i * 2 + 1] = y * uvScale;
+    }
+  }
+  cloned.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return cloned;
+}
+
 const BASE_Y = -0.7;
 
 const BACKDROP_LAYOUTS: Record<ElementType, PropPlacement[]> = {
   fire: [
     { url: '/models/lobby_props/arch.glb', position: [0.0, BASE_Y, -6.2], targetHeight: 4.9 },
-    {
-      url: '/models/lobby_props/column_broken.glb',
-      position: [-2.25, BASE_Y, -4.3],
-      rotationY: 0.4,
-      targetHeight: 2.3,
-    },
-    {
-      url: '/models/lobby_props/column_broken.glb',
-      position: [2.25, BASE_Y, -4.3],
-      rotationY: -0.4,
-      targetHeight: 2.1,
-    },
+    { url: '/models/lobby_props/column.glb', position: [-2.6, BASE_Y, -4.8], targetHeight: 3.8 },
+    { url: '/models/lobby_props/column.glb', position: [2.6, BASE_Y, -4.8], targetHeight: 3.8 },
     {
       url: '/models/lobby_props/banner.glb',
       position: [-3.25, BASE_Y, -5.3],
@@ -99,16 +119,16 @@ const BACKDROP_LAYOUTS: Record<ElementType, PropPlacement[]> = {
     { url: '/models/lobby_props/column.glb', position: [-3.0, BASE_Y, -4.9], targetHeight: 4.0 },
     { url: '/models/lobby_props/column.glb', position: [3.0, BASE_Y, -4.9], targetHeight: 4.0 },
     {
-      url: '/models/lobby_props/column_broken.glb',
-      position: [-2.15, BASE_Y, -3.9],
+      url: '/models/lobby_props/column.glb',
+      position: [-2.15, BASE_Y, -4.1],
       rotationY: 0.5,
-      targetHeight: 2.0,
+      targetHeight: 3.2,
     },
     {
-      url: '/models/lobby_props/column_broken.glb',
-      position: [2.25, BASE_Y, -4.0],
+      url: '/models/lobby_props/column.glb',
+      position: [2.25, BASE_Y, -4.2],
       rotationY: -0.4,
-      targetHeight: 1.7,
+      targetHeight: 3.2,
     },
   ],
   earth: [
@@ -151,10 +171,10 @@ const BACKDROP_LAYOUTS: Record<ElementType, PropPlacement[]> = {
       targetHeight: 4.7,
     },
     {
-      url: '/models/lobby_props/column_broken.glb',
-      position: [-1.65, BASE_Y, -4.6],
+      url: '/models/lobby_props/column.glb',
+      position: [-1.85, BASE_Y, -4.8],
       rotationY: 0.25,
-      targetHeight: 2.2,
+      targetHeight: 3.2,
     },
     {
       url: '/models/lobby_props/banner.glb',
@@ -179,16 +199,16 @@ const BACKDROP_LAYOUTS: Record<ElementType, PropPlacement[]> = {
     { url: '/models/lobby_props/column.glb', position: [-3.25, BASE_Y, -5.3], targetHeight: 4.3 },
     { url: '/models/lobby_props/column.glb', position: [3.25, BASE_Y, -5.3], targetHeight: 4.3 },
     {
-      url: '/models/lobby_props/column_broken.glb',
-      position: [-2.15, BASE_Y, -3.9],
+      url: '/models/lobby_props/column.glb',
+      position: [-2.2, BASE_Y, -4.4],
       rotationY: 0.3,
-      targetHeight: 2.1,
+      targetHeight: 3.2,
     },
     {
-      url: '/models/lobby_props/column_broken.glb',
-      position: [2.15, BASE_Y, -3.9],
+      url: '/models/lobby_props/column.glb',
+      position: [2.2, BASE_Y, -4.4],
       rotationY: -0.3,
-      targetHeight: 2.0,
+      targetHeight: 3.2,
     },
   ],
 };
@@ -225,22 +245,33 @@ function NormalizedProp({
     };
   }, [stoneMat]);
 
-  const { cloned, scale, yOffset } = useMemo(() => {
+  const { cloned, scale, yOffset, clonedGeoms } = useMemo(() => {
     const c = scene.clone(true);
     const box = new THREE.Box3().setFromObject(c);
     const size = new THREE.Vector3();
     box.getSize(size);
     const s = size.y > 0.001 ? targetHeight / size.y : 1;
+    const uvScale = 0.55 * s;
+    const geoms: THREE.BufferGeometry[] = [];
     c.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
+        const g = applyBoxUvs(mesh.geometry, uvScale);
+        geoms.push(g);
+        mesh.geometry = g;
         mesh.material = stoneMat;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
       }
     });
-    return { cloned: c, scale: s, yOffset: -box.min.y * s };
+    return { cloned: c, scale: s, yOffset: -box.min.y * s, clonedGeoms: geoms };
   }, [scene, targetHeight, stoneMat]);
+
+  useEffect(() => {
+    return () => {
+      clonedGeoms.forEach((g) => g.dispose());
+    };
+  }, [clonedGeoms]);
 
   return (
     <primitive
