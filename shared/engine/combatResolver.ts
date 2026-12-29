@@ -644,7 +644,7 @@ export function resolveAttack(
     return { state: prevState, events: [], ok: false, error: 'การ์ดใบนี้ถูกแช่แข็งอยู่ ไม่สามารถโจมตีได้' };
   }
   if (!attackerCard.canAttack) {
-    return { state: prevState, events: [], ok: false, error: 'การ์ดใบนี้โจมตีไปแล้วในเทิร์นนี้' };
+    return { state: prevState, events: [], ok: false, error: 'การ์ดใบนี้ยังไม่พร้อมโจมตี (เริ่มตีได้เทิร์นหน้า หรือโจมตีไปแล้ว)' };
   }
 
   const validTargets = getValidAttackTargets(prevState, attackerOwner);

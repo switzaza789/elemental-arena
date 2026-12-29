@@ -63,7 +63,7 @@ export function validateAction(
         return { ok: false, error: 'ช่องที่เลือกไม่มีการ์ดโจมตี' };
       }
       if (!attacker.canAttack) {
-        return { ok: false, error: 'การ์ดใบนี้โจมตีไปแล้วในเทิร์นนี้' };
+        return { ok: false, error: 'การ์ดใบนี้ยังไม่พร้อมโจมตี (เริ่มตีได้เทิร์นหน้า หรือโจมตีไปแล้ว)' };
       }
       if (attacker.frozenTurns > 0) {
         return { ok: false, error: 'การ์ดใบนี้ถูกแช่แข็งอยู่' };

@@ -51,7 +51,7 @@ describe('Elemental Arena Pure Game Engine', () => {
     state.players.player.mana = 10;
     state.players.ai.mana = 10;
 
-    // Player plays Vanguard Blade (350 + 100 Ignis passive = 450 ATK)
+    // Player plays Vanguard Blade (350 + 75 Ignis passive = 425 ATK)
     const atkId = injectCardToHand(state, 'player', 'atk_vanguard_blade');
     state = playCard(state, 'player', atkId, 0).state;
 
@@ -73,7 +73,7 @@ describe('Elemental Arena Pure Game Engine', () => {
     // Attacking defense slot works and reduces DEF
     const hitDef = resolveAttack(state, 'player', 0, { kind: 'slot', slotIndex: 1 });
     expect(hitDef.ok).toBe(true);
-    expect(getEffectiveDefense(hitDef.state, 'ai', 1)).toBe(400); // 850 - 450
+    expect(getEffectiveDefense(hitDef.state, 'ai', 1)).toBe(425); // 850 - 425
   });
 
   it('computes Positional Combos (Centerline Spear x2 + Adjacent Altar +250)', () => {
@@ -84,10 +84,10 @@ describe('Elemental Arena Pure Game Engine', () => {
     const altarId = injectCardToHand(state, 'player', 'buff_adjacent_altar');
 
     state = playCard(state, 'player', spearId, 2).state; // Slot 3 (index 2)
-    expect(getEffectiveAttack(state, 'player', 2)).toBe(1000); // 500 * 2
+    expect(getEffectiveAttack(state, 'player', 2)).toBe(800); // 400 * 2
 
     state = playCard(state, 'player', altarId, 1).state; // Adjacent Slot 2 (index 1)
-    expect(getEffectiveAttack(state, 'player', 2)).toBe(1250); // 1000 + 250
+    expect(getEffectiveAttack(state, 'player', 2)).toBe(1050); // 800 + 250
   });
 
   it('resolves Sacrifice Combo (Armor Burst destroys all Defense & blasts enemy hero)', () => {
@@ -144,17 +144,19 @@ describe('Elemental Arena Pure Game Engine', () => {
     expect(state.players.player.board[0].card).toBeNull(); // Trap 1 detonated
     expect(state.players.player.hand.length).toBeGreaterThanOrEqual(handBeforeDetonate); // drew 2 (-1 played)
 
-    // Switch to AI and attack -> triggers Player's remaining Trap 2 + Umbra passive (150 + 150 = 300 DMG)
+    // Switch to AI, play attacker, advance 1 round to clear Summoning Sickness, then attack
     state = endTurn(state).state;
     state.players.ai.mana = 10;
     const aiAtk = injectCardToHand(state, 'ai', 'atk_vanguard_blade');
     state = playCard(state, 'ai', aiAtk, 0).state;
+    state = endTurn(state).state;
+    state = endTurn(state).state;
 
     const aiHpBefore = state.players.ai.hp;
     const atkRes = resolveAttack(state, 'ai', 0, { kind: 'hero' });
     expect(atkRes.ok).toBe(true);
     expect(atkRes.state.players.player.board[4].card).toBeNull(); // Trap consumed
-    expect(atkRes.state.players.ai.hp).toBe(aiHpBefore - 300); // 150 Mirage + 150 Umbra passive
+    expect(atkRes.state.players.ai.hp).toBe(aiHpBefore - 400); // 150 Mirage + 250 Umbra passive
   });
 
   it('supports Free Sacrifice and all Hero Active Skills', () => {
@@ -168,14 +170,14 @@ describe('Elemental Arena Pure Game Engine', () => {
     state = sacrificeBoardCard(state, 'player', 0).state;
     expect(state.players.player.board[0].card).toBeNull();
 
-    // Marina Active: +200 HP
+    // Marina Active: +100 HP
     const skillRes = resolveHeroActiveSkill(state, 'player');
     expect(skillRes.ok).toBe(true);
-    expect(skillRes.state.players.player.hp).toBe(2200);
+    expect(skillRes.state.players.player.hp).toBe(2100);
 
-    // End turn triggers Marina Passive: +100 HP -> 2300
+    // End turn triggers Marina Passive: +35 HP -> 2135
     const endRes = endTurn(skillRes.state);
-    expect(endRes.state.players.player.hp).toBe(2300);
+    expect(endRes.state.players.player.hp).toBe(2135);
   });
 
   it('simulates a full game with AI playing legal turns until completion', () => {
@@ -203,5 +205,24 @@ describe('Elemental Arena Pure Game Engine', () => {
     expect(state.activePlayer).toBe('ai');
     expect(state.players.ai.hand.length).toBe(4);
     expect(state.players.player.hand.length).toBe(5); // +1 compensation draw
+  });
+
+  it('enforces Summoning Sickness: attack cards cannot attack until owner next turn', () => {
+    let state = createInitialGameState('ignis', 'terra', makeSeededRng(21));
+    state.players.player.mana = 10;
+
+    const atkId = injectCardToHand(state, 'player', 'atk_vanguard_blade');
+    state = playCard(state, 'player', atkId, 0).state;
+    expect(state.players.player.board[0].card?.canAttack).toBe(false);
+
+    const sameTurn = resolveAttack(state, 'player', 0, { kind: 'hero' });
+    expect(sameTurn.ok).toBe(false);
+
+    state = endTurn(state).state;
+    state = endTurn(state).state;
+    expect(state.players.player.board[0].card?.canAttack).toBe(true);
+
+    const nextTurn = resolveAttack(state, 'player', 0, { kind: 'hero' });
+    expect(nextTurn.ok).toBe(true);
   });
 });

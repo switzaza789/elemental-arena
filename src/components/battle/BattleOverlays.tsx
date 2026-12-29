@@ -150,7 +150,7 @@ export const Turn1ChecklistCard: React.FC<{
               <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#c89b3c]" />
             )}
             <span className={attacked ? 'line-through opacity-80' : ''}>
-              2. สั่งโจมตี / สกิล <span className="text-[10px] text-[#9e8f75]">(เริ่มตีได้เทิร์นหน้า ยกเว้นพาสซีฟ/สกิลพิเศษ)</span>
+              2. สั่งโจมตี / สกิล <span className="text-[10px] text-[#9e8f75]">(เริ่มตีได้เทิร์นหน้า)</span>
             </span>
           </li>
           <li

@@ -270,7 +270,7 @@ export function playCard(
     currentHp: baseHp,
     maxHp: baseHp,
     bonusAtk: 0,
-    canAttack: card.type === 'attack',
+    canAttack: false,
     frozenTurns: 0,
     isFaceDown: card.type === 'trap',
   };

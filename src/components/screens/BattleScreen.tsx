@@ -871,10 +871,10 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     }
     if (skillTargeting) {
       if (player.hero.id === 'ignis') {
-        return { text: `เลือกการ์ดหรือฮีโร่${opponentLabel} เพื่อยิงหอกเพลิง 400 DMG`, isError: false };
+        return { text: `เลือกการ์ดหรือฮีโร่${opponentLabel} เพื่อยิงหอกเพลิง 300 DMG`, isError: false };
       }
       if (player.hero.id === 'marina') {
-        return { text: `เลือกการ์ดโจมตีของ${opponentLabel} เพื่อแช่แข็ง (+200 HP)`, isError: false };
+        return { text: `เลือกการ์ดโจมตีของ${opponentLabel} เพื่อแช่แข็ง (+100 HP)`, isError: false };
       }
       if (player.hero.id === 'umbra') {
         return { text: `เลือกการ์ดบัฟของ${opponentLabel} เพื่อทำลายด้วยโซ่เงา`, isError: false };
