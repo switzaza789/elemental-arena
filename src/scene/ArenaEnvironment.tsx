@@ -1,10 +1,93 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { ElementType } from '../types/game';
 import { ArenaDiorama } from './ArenaDiorama';
 import { useBoardSlatePbrMaps, useCourtyardPbrMaps } from './courtyardPbr';
 import { SoftEmberParticles } from './ElementalAuraShader';
 import { createArenaMedallionTexture } from './textures';
+
+function buildRoundedRectShape(width: number, depth: number, radius: number): THREE.Shape {
+  const hw = width / 2;
+  const hd = depth / 2;
+  const r = Math.min(radius, hw, hd);
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + r, -hd);
+  shape.lineTo(hw - r, -hd);
+  shape.absarc(hw - r, -hd + r, r, -Math.PI / 2, 0, false);
+  shape.lineTo(hw, hd - r);
+  shape.absarc(hw - r, hd - r, r, 0, Math.PI / 2, false);
+  shape.lineTo(-hw + r, hd);
+  shape.absarc(-hw + r, hd - r, r, Math.PI / 2, Math.PI, false);
+  shape.lineTo(-hw, -hd + r);
+  shape.absarc(-hw + r, -hd + r, r, Math.PI, Math.PI * 1.5, false);
+  return shape;
+}
+
+function createRoundedSlabGeometry(
+  width: number,
+  depth: number,
+  height: number,
+  radius: number,
+  bevelSize = 0.06
+): THREE.ExtrudeGeometry {
+  const shape = buildRoundedRectShape(width, depth, radius);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.01, height - bevelSize * 2),
+    bevelEnabled: bevelSize > 0,
+    bevelThickness: bevelSize,
+    bevelSize,
+    bevelSegments: 2,
+    curveSegments: 18,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, -height / 2 + bevelSize, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createRoundedCapGeometry(
+  width: number,
+  depth: number,
+  radius: number
+): THREE.ShapeGeometry {
+  const shape = buildRoundedRectShape(width, depth, radius);
+  const geo = new THREE.ShapeGeometry(shape, 20);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  // Normalize planar UVs to [0, 1] so boardSlatePbr tiles seamlessly
+  for (let i = 0; i < pos.count; i += 1) {
+    uv.setXY(i, pos.getX(i) / width + 0.5, pos.getY(i) / depth + 0.5);
+  }
+  uv.needsUpdate = true;
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+function createRoundedFrameGeometry(
+  outerW: number,
+  outerD: number,
+  innerW: number,
+  innerD: number,
+  height: number,
+  outerRadius: number,
+  innerRadius: number
+): THREE.ExtrudeGeometry {
+  const shape = buildRoundedRectShape(outerW, outerD, outerRadius);
+  const holePath = new THREE.Path(buildRoundedRectShape(innerW, innerD, innerRadius).getPoints(20));
+  shape.holes.push(holePath);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.01, height - 0.04),
+    bevelEnabled: true,
+    bevelThickness: 0.02,
+    bevelSize: 0.02,
+    bevelSegments: 2,
+    curveSegments: 20,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, -height / 2 + 0.02, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
 
 const ELEMENT_GLOW: Record<ElementType, string> = {
   fire: '#ff6a28',
@@ -40,6 +123,24 @@ export const ArenaEnvironment: React.FC<ArenaEnvironmentProps> = ({
     obj.position.set(0, 0, 0);
     return obj;
   }, []);
+
+  const arenaGeos = useMemo(
+    () => ({
+      tier3: createRoundedSlabGeometry(16.2, 10.6, 0.36, 2.25, 0.05),
+      tier2: createRoundedSlabGeometry(14.8, 9.3, 0.34, 1.95, 0.05),
+      tier2Lip: createRoundedSlabGeometry(14.94, 9.44, 0.05, 1.98, 0.01),
+      tier1: createRoundedSlabGeometry(13.6, 8.2, 0.46, 1.65, 0.04),
+      topSlate: createRoundedCapGeometry(13.52, 8.12, 1.62),
+      goldRail: createRoundedFrameGeometry(13.94, 8.48, 13.46, 8.0, 0.15, 1.74, 1.6),
+    }),
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      Object.values(arenaGeos).forEach((g) => g.dispose());
+    };
+  }, [arenaGeos]);
 
   const aiGlow = ELEMENT_GLOW[aiElement];
   const playerGlow = ELEMENT_GLOW[playerElement];
@@ -90,29 +191,24 @@ export const ArenaEnvironment: React.FC<ArenaEnvironmentProps> = ({
         />
       </mesh>
 
-      {/* Stepped Dark Brushed-Stone Arena Plinth — Tier 3 (solid matte side stone, zero stretched bricks) */}
-      <mesh position={[0, -0.94, 0]} receiveShadow>
-        <boxGeometry args={[16.2, 0.36, 10.6]} />
+      {/* Stepped Dark Brushed-Stone Curved Colosseum Plinth — Tier 3 */}
+      <mesh geometry={arenaGeos.tier3} position={[0, -0.94, 0]} receiveShadow>
         <meshStandardMaterial color="#2a2931" roughness={0.78} metalness={0.18} />
       </mesh>
 
-      {/* Stepped Dark Brushed-Stone Plinth — Tier 2 + Burnished Gold Trim Lip */}
-      <mesh position={[0, -0.62, 0]} receiveShadow castShadow>
-        <boxGeometry args={[14.8, 0.34, 9.3]} />
+      {/* Stepped Dark Brushed-Stone Curved Plinth — Tier 2 + Burnished Gold Trim Lip */}
+      <mesh geometry={arenaGeos.tier2} position={[0, -0.62, 0]} receiveShadow castShadow>
         <meshStandardMaterial color="#32313b" roughness={0.74} metalness={0.2} />
       </mesh>
-      <mesh position={[0, -0.44, 0]} receiveShadow>
-        <boxGeometry args={[14.94, 0.045, 9.44]} />
+      <mesh geometry={arenaGeos.tier2Lip} position={[0, -0.44, 0]} receiveShadow>
         <meshStandardMaterial color="#c99b42" roughness={0.32} metalness={0.86} />
       </mesh>
 
-      {/* Tier 1 Main Board Body (solid dark brushed stone sides) + Smooth Dark Slate PBR Top */}
-      <mesh position={[0, -0.25, 0]} receiveShadow castShadow>
-        <boxGeometry args={[13.6, 0.46, 8.2]} />
+      {/* Tier 1 Curved Main Board Body + Smooth Dark Slate PBR Top */}
+      <mesh geometry={arenaGeos.tier1} position={[0, -0.25, 0]} receiveShadow castShadow>
         <meshStandardMaterial color="#2a2932" roughness={0.72} metalness={0.22} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, 0]} receiveShadow>
-        <planeGeometry args={[13.52, 8.12]} />
+      <mesh geometry={arenaGeos.topSlate} position={[0, -0.012, 0]} receiveShadow>
         <meshStandardMaterial
           map={boardSlatePbr.map}
           normalMap={boardSlatePbr.normalMap}
@@ -126,21 +222,8 @@ export const ArenaEnvironment: React.FC<ArenaEnvironmentProps> = ({
         />
       </mesh>
 
-      {/* Burnished Gold Outer Frame Rails (4 sides) */}
-      <mesh position={[0, 0.045, -4.14]} castShadow receiveShadow>
-        <boxGeometry args={[13.94, 0.15, 0.24]} />
-        <meshStandardMaterial color="#cfa148" roughness={0.32} metalness={0.86} />
-      </mesh>
-      <mesh position={[0, 0.045, 4.14]} castShadow receiveShadow>
-        <boxGeometry args={[13.94, 0.15, 0.24]} />
-        <meshStandardMaterial color="#cfa148" roughness={0.32} metalness={0.86} />
-      </mesh>
-      <mesh position={[-6.86, 0.045, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.24, 0.15, 8.48]} />
-        <meshStandardMaterial color="#cfa148" roughness={0.32} metalness={0.86} />
-      </mesh>
-      <mesh position={[6.86, 0.045, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.24, 0.15, 8.48]} />
+      {/* Continuous Curved Burnished Gold Outer Frame Rail */}
+      <mesh geometry={arenaGeos.goldRail} position={[0, 0.045, 0]} castShadow receiveShadow>
         <meshStandardMaterial color="#cfa148" roughness={0.32} metalness={0.86} />
       </mesh>
 
