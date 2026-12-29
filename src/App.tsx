@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react';
-import { BattleScreen, type PvpMatchSession } from './components/screens/BattleScreen';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import type { PvpMatchSession } from './components/screens/BattleScreen';
 import { HeroSelectScreen } from './components/screens/HeroSelectScreen';
 import { DEFAULT_HERO_EQUIPMENT, type HeroEquipmentSelection } from './data/equipment';
 import { clearSavedPvpSession, getSavedPvpSession, PvpClient } from './net/pvpClient';
 import type { HeroId } from './types/game';
+
+const BattleScreen = lazy(() =>
+  import('./components/screens/BattleScreen').then((m) => ({ default: m.BattleScreen }))
+);
 
 interface MatchConfig {
   playerHeroId: HeroId;
@@ -79,15 +83,17 @@ export default function App() {
   }
 
   return (
-    <BattleScreen
-      playerHeroId={match.playerHeroId}
-      aiHeroId={match.aiHeroId}
-      playerEquipment={match.playerEquipment}
-      pvpSession={match.pvpSession}
-      onExitToHeroSelect={() => {
-        match.pvpSession?.client.close();
-        setMatch(null);
-      }}
-    />
+    <Suspense fallback={<div className="fixed inset-0 bg-[#090807]" />}>
+      <BattleScreen
+        playerHeroId={match.playerHeroId}
+        aiHeroId={match.aiHeroId}
+        playerEquipment={match.playerEquipment}
+        pvpSession={match.pvpSession}
+        onExitToHeroSelect={() => {
+          match.pvpSession?.client.close();
+          setMatch(null);
+        }}
+      />
+    </Suspense>
   );
 }
