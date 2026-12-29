@@ -25,8 +25,8 @@ HERO_SPECS = [
         "grip_l_mode": None,
         "clips": {
             "Idle": "sword_and_shield_idle.glb",
-            "Showcase": "taunt.glb",
-            "CastSkill": "sword_and_shield_attack.glb",
+            "Showcase": "great_sword_power_up.glb",
+            "CastSkill": "great_sword_slash.glb",
             "Hit": "hit_reaction.glb",
             "Victory": "victory_idle.glb",
             "Defeat": "defeat_idle.glb",
@@ -41,7 +41,7 @@ HERO_SPECS = [
         "grip_l_mode": None,
         "clips": {
             "Idle": "sword_and_shield_idle.glb",
-            "Showcase": "taunt.glb",
+            "Showcase": "magic_1h_upward.glb",
             "CastSkill": "magic_1h_forward.glb",
             "Hit": "hit_reaction.glb",
             "Victory": "victory_idle.glb",
@@ -56,9 +56,9 @@ HERO_SPECS = [
         "grip_r_mode": None,
         "grip_l_mode": "shield",
         "clips": {
-            "Idle": "fight_idle.glb",
-            "Showcase": "taunt.glb",
-            "CastSkill": "sword_and_shield_attack.glb",
+            "Idle": "breathing_idle.glb",
+            "Showcase": "sword_and_shield_power_up.glb",
+            "CastSkill": "sword_and_shield_block.glb",
             "Hit": "hit_reaction.glb",
             "Victory": "victory_idle.glb",
             "Defeat": "defeat_idle.glb",
@@ -72,9 +72,9 @@ HERO_SPECS = [
         "grip_r_mode": "blade",
         "grip_l_mode": "blade",
         "clips": {
-            "Idle": "fight_idle.glb",
-            "Showcase": "taunt.glb",
-            "CastSkill": "sword_and_shield_attack.glb",
+            "Idle": "ninja_idle.glb",
+            "Showcase": "sword_inward_slash.glb",
+            "CastSkill": "sword_outward_slash.glb",
             "Hit": "hit_reaction.glb",
             "Victory": "victory_idle.glb",
             "Defeat": "defeat_idle.glb",
@@ -88,9 +88,9 @@ HERO_SPECS = [
         "grip_r_mode": "blade",
         "grip_l_mode": "blade",
         "clips": {
-            "Idle": "fight_idle.glb",
-            "Showcase": "taunt.glb",
-            "CastSkill": "magic_1h_forward.glb",
+            "Idle": "ninja_idle.glb",
+            "Showcase": "magic_1h_sweep.glb",
+            "CastSkill": "thrust_slash.glb",
             "Hit": "hit_reaction.glb",
             "Victory": "victory_idle.glb",
             "Defeat": "defeat_idle.glb",
@@ -181,40 +181,125 @@ def decimate_mesh(mesh, target_tris, hero_id=""):
     return len(mesh.data.polygons)
 
 
-def create_grip_socket(arm, side, socket_name, mode):
+def get_grip_finger_bones(side):
+    prefix = f"mixamorig:{'Right' if side == 'R' else 'Left'}Hand"
+    bones = {}
+    for f in ("Index", "Middle", "Ring", "Pinky"):
+        for idx, deg in ((1, 78), (2, 92), (3, 62)):
+            bones[f"{prefix}{f}{idx}"] = ("finger", deg)
+    for idx, deg in ((1, 44), (2, 52), (3, 35)):
+        bones[f"{prefix}Thumb{idx}"] = ("thumb", deg)
+    return bones
+
+
+def bind_action_with_slot(arm, act):
+    arm.animation_data.action = act
+    if act and hasattr(act, "slots") and len(act.slots) > 0:
+        try:
+            arm.animation_data.action_slot = act.slots[0]
+        except Exception:
+            pass
+
+
+def override_hand_grip_in_action(arm, src_act, f_start, f_end, sides_to_lock):
+    """Strip mocap open-hand curves on weapon hands and lock tight closed-fist curl across all frames."""
+    from mathutils import Quaternion
+
+    if not sides_to_lock:
+        return
+
+    grip_map = {}
+    for side in sides_to_lock:
+        sgn = -1.0 if side == "R" else 1.0
+        for bname, (kind, deg) in get_grip_finger_bones(side).items():
+            if bname in arm.data.bones:
+                if kind == "finger":
+                    q = Quaternion((1.0, 0.0, 0.0), math.radians(deg))
+                else:
+                    q = Quaternion((0.0, 0.0, 1.0), sgn * math.radians(26)) @ Quaternion(
+                        (1.0, 0.0, 0.0), math.radians(deg)
+                    )
+                grip_map[bname] = q.normalized()
+
+    def _strip_curves(fcurves_collection):
+        to_del = []
+        for fc in fcurves_collection:
+            dp = fc.data_path
+            if dp.startswith('pose.bones["'):
+                bname = dp.split('"')[1]
+                if bname in grip_map:
+                    to_del.append(fc)
+        for fc in to_del:
+            fcurves_collection.remove(fc)
+
+    if hasattr(src_act, "layers"):
+        for layer in src_act.layers:
+            for strip in layer.strips:
+                for bag in getattr(strip, "channelbags", []):
+                    _strip_curves(bag.fcurves)
+    elif hasattr(src_act, "fcurves"):
+        _strip_curves(src_act.fcurves)
+
+    prev_act = arm.animation_data.action
+    prev_slot = getattr(arm.animation_data, "action_slot", None)
+    bind_action_with_slot(arm, src_act)
+    for bname, q in grip_map.items():
+        pb = arm.pose.bones.get(bname)
+        if not pb:
+            continue
+        pb.rotation_mode = "QUATERNION"
+        pb.rotation_quaternion = q
+        pb.keyframe_insert(data_path="rotation_quaternion", frame=f_start)
+        pb.keyframe_insert(data_path="rotation_quaternion", frame=f_end)
+    arm.animation_data.action = prev_act
+    if prev_slot is not None:
+        try:
+            arm.animation_data.action_slot = prev_slot
+        except Exception:
+            pass
+
+
+def create_grip_socket_from_idle(arm, side, socket_name, mode, idle_action):
     """
-    Create bone-parented Empty at the real Mixamo palm center (between Hand and Middle1),
-    oriented perpendicular to the forearm so weapons/shields are gripped naturally in the fist!
+    Create bone-parented Empty inside the posed Idle Frame 10 fist center,
+    so polearms stand cleanly upright clear of shoulder/helmet and blades extend naturally forward!
     """
     hand_bn = f"mixamorig:{'Right' if side == 'R' else 'Left'}Hand"
     mid_bn = f"mixamorig:{'Right' if side == 'R' else 'Left'}HandMiddle1"
     idx_bn = f"mixamorig:{'Right' if side == 'R' else 'Left'}HandIndex1"
-    pb_h = arm.data.bones.get(hand_bn)
-    pb_m = arm.data.bones.get(mid_bn)
-    pb_i = arm.data.bones.get(idx_bn)
+
+    # Evaluate Idle Frame 10 pose so orientation matches what players actually see
+    if idle_action:
+        bind_action_with_slot(arm, idle_action)
+        bpy.context.scene.frame_set(10)
+        bpy.context.view_layer.update()
+
+    pb_h = arm.pose.bones.get(hand_bn)
+    pb_m = arm.pose.bones.get(mid_bn)
+    pb_i = arm.pose.bones.get(idx_bn)
     if not pb_h:
         return None
 
-    # Compute world rest-pose palm center
-    hw = arm.matrix_world @ pb_h.head_local
-    mw = arm.matrix_world @ pb_m.head_local if pb_m else hw
-    iw = arm.matrix_world @ pb_i.head_local if pb_i else mw
-    palm_center = hw * 0.38 + mw * 0.42 + iw * 0.20
+    hw = arm.matrix_world @ pb_h.head
+    mw = arm.matrix_world @ pb_m.head if pb_m else hw
+    iw = arm.matrix_world @ pb_i.head if pb_i else mw
+    palm_w = hw * 0.36 + mw * 0.44 + iw * 0.20
 
-    # In T-pose facing -Y (glTF +Z), arm runs along -X (right) / +X (left), fingers extend along ±X,
-    # palm faces down (-Z), thumb faces forward (-Y).
-    # For a vertical polearm/blade held in a curled fist:
-    # Weapon local +Z runs along forward (-Y) so when the arm swings down & forward in Idle it stands UP!
-    # Weapon local +Y faces UP (+Z) / out so blade edge faces forward.
     if mode == "shield":
-        # Shield mounts on outer forearm/back of left hand, lowered so Terra's face stays unobstructed
-        rot_w = Euler((math.radians(-90.0), 0.0, math.radians(-85.0)), "XYZ").to_matrix().to_4x4()
-        palm_center = palm_center + Vector((0.14, -0.06, -0.18))
+        # Mount cleanly on outer left forearm/hand facing forward/outward toward camera
+        rot_w = Euler((0.0, math.radians(-18.0), math.radians(15.0)), "XYZ").to_matrix().to_4x4()
+        palm_w = palm_w + Vector((0.10, -0.10, 0.08))
         scale_val = 0.72
+    elif mode == "polearm":
+        # Upright heroic stance tilted slightly outward/forward so shaft clears helmet & shoulder!
+        sgn = -1.0 if side == "R" else 1.0
+        rot_w = Euler((math.radians(-6.0), sgn * math.radians(10.0), 0.0), "XYZ").to_matrix().to_4x4()
+        palm_w = palm_w + Vector((sgn * 0.02, -0.02, 0.0))
+        scale_val = 1.0
     else:
-        # Polearm & blade: shaft lies across palm along world Y axis (from pinky to thumb/index)
-        # Weapon +Z points forward (-Y) in T-pose so blade points straight up when fist rotates
-        rot_w = Euler((math.radians(90.0), 0.0, 0.0), "XYZ").to_matrix().to_4x4()
+        # Dual blades: forward-upward heroic diagonal out of each clamped fist
+        sgn = -1.0 if side == "R" else 1.0
+        rot_w = Euler((math.radians(-38.0), sgn * math.radians(18.0), sgn * math.radians(-12.0)), "XYZ").to_matrix().to_4x4()
         scale_val = 1.0
 
     empty = bpy.data.objects.new(socket_name, None)
@@ -225,16 +310,16 @@ def create_grip_socket(arm, side, socket_name, mode):
     empty.parent_type = "BONE"
     empty.parent_bone = hand_bn
 
-    # Blender bone parenting attaches at bone TAIL in rest pose
+    # Blender bone parenting attaches at bone TAIL in current posed world matrix
     tail_mat = Matrix.Translation((0.0, pb_h.length, 0.0))
-    parent_rest_w = arm.matrix_world @ pb_h.matrix_local @ tail_mat
-    empty.matrix_parent_inverse = parent_rest_w.inverted()
-    empty.matrix_world = Matrix.Translation(palm_center) @ rot_w @ Matrix.Scale(scale_val, 4)
+    parent_pose_w = arm.matrix_world @ pb_h.matrix @ tail_mat
+    empty.matrix_parent_inverse = parent_pose_w.inverted()
+    empty.matrix_world = Matrix.Translation(palm_w) @ rot_w @ Matrix.Scale(scale_val, 4)
     bpy.context.view_layer.update()
     return empty
 
 
-def load_mocap_clips_to_nla(arm, clip_map):
+def load_mocap_clips_to_nla(arm, clip_map, grip_sides):
     """Import each Mixamo-compatible OpenGame GCD mocap .glb and push onto hero NLA tracks."""
     if not arm.animation_data:
         arm.animation_data_create()
@@ -308,6 +393,8 @@ def load_mocap_clips_to_nla(arm, clip_map):
         # Keep Idle short & responsive (first 48–72 frames), Hit snappy (first 24 frames)
         if clip_name == "Hit":
             f_end = min(f_end, f_start + 24)
+        if clip_name in ("Idle", "Showcase", "CastSkill", "Victory"):
+            override_hand_grip_in_action(arm, src_act, f_start, f_end, grip_sides)
         track = arm.animation_data.nla_tracks.new()
         track.name = clip_name
         strip = track.strips.new(clip_name, 1, src_act)
@@ -316,11 +403,12 @@ def load_mocap_clips_to_nla(arm, clip_map):
         if clip_name == "Idle":
             idle_act = src_act
 
-    # Leave Idle as active frame 1 for static preview
+    # Leave Idle as active frame 10 for socket alignment + static preview
     if idle_act:
-        arm.animation_data.action = idle_act
-        bpy.context.scene.frame_set(1)
+        bind_action_with_slot(arm, idle_act)
+        bpy.context.scene.frame_set(10)
         bpy.context.view_layer.update()
+    return idle_act
 
 
 def build_one_hero(spec):
@@ -339,11 +427,17 @@ def build_one_hero(spec):
     final_tris = decimate_mesh(mesh, TARGET_TRIS, spec["id"])
     optimize_images(max_size=1024)
 
-    # Create bone-parented grip sockets in rest pose BEFORE applying mocap animations
-    create_grip_socket(arm, "R", "socket_weapon_r", spec["grip_r_mode"] or "blade")
-    create_grip_socket(arm, "L", "socket_weapon_l", spec["grip_l_mode"] or "blade")
+    grip_sides = []
+    if spec["weapon_r"] is not None:
+        grip_sides.append("R")
+    if spec["weapon_l"] is not None:
+        grip_sides.append("L")
 
-    load_mocap_clips_to_nla(arm, spec["clips"])
+    idle_act = load_mocap_clips_to_nla(arm, spec["clips"], grip_sides)
+
+    # Create bone-parented grip sockets evaluated directly in the hero's posed Idle Frame 10!
+    create_grip_socket_from_idle(arm, "R", "socket_weapon_r", spec["grip_r_mode"] or "blade", idle_act)
+    create_grip_socket_from_idle(arm, "L", "socket_weapon_l", spec["grip_l_mode"] or "blade", idle_act)
 
     # Clear active action before glTF export so all 6 NLA tracks export cleanly
     arm.animation_data.action = None
@@ -392,7 +486,7 @@ def render_preview_group(entries, out_png, cam_loc, cam_target):
         if arm and arm.animation_data and arm.animation_data.nla_tracks:
             idle_tr = next((t for t in arm.animation_data.nla_tracks if "Idle" in t.name), None)
             if idle_tr and idle_tr.strips:
-                arm.animation_data.action = idle_tr.strips[0].action
+                bind_action_with_slot(arm, idle_tr.strips[0].action)
         bpy.context.scene.frame_set(10)
         bpy.context.view_layer.update()
 

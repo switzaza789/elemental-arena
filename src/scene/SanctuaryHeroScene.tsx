@@ -70,8 +70,8 @@ function SanctuaryInterior({
     }
 
     const baseX = isCompact ? 0 : 0.2;
-    const baseY = isCompact ? 2.05 : 1.65;
-    const baseZ = isCompact ? 6.6 : 5.3;
+    const baseY = isCompact ? 1.85 : 1.32;
+    const baseZ = isCompact ? 6.2 : 4.95;
 
     state.camera.position.x = THREE.MathUtils.lerp(
       state.camera.position.x,
@@ -88,7 +88,7 @@ function SanctuaryInterior({
       baseZ,
       Math.min(1, delta * 3)
     );
-    state.camera.lookAt(isCompact ? 0 : 0.05, isCompact ? 0.55 : 0.85, -0.3);
+    state.camera.lookAt(isCompact ? 0 : 0.05, isCompact ? 0.85 : 0.98, -0.3);
   });
 
   return (
@@ -256,7 +256,7 @@ export const SanctuaryHeroScene: React.FC<SanctuaryHeroSceneProps> = ({
       <Canvas
         shadows
         dpr={[1, 1.5]}
-        camera={{ position: [0.2, 1.65, 5.3], fov: 40, near: 0.1, far: 45 }}
+        camera={{ position: [0.2, 1.32, 4.95], fov: 40, near: 0.1, far: 45 }}
         gl={{
           powerPreference: 'high-performance',
           antialias: false,
