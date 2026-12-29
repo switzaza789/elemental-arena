@@ -63,7 +63,7 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
     })
   );
   const [is3DShowcaseActive, setIs3DShowcaseActive] = useState(false);
-  const [tapPulse, setTapPulse] = useState(false);
+  const [tapPulse, setTapPulse] = useState(true);
   const [showGuide, setShowGuide] = useState(false);
   const [isMuted, setIsMuted] = useState<boolean>(() => sfx.isMuted());
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});

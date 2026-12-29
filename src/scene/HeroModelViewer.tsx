@@ -121,6 +121,24 @@ function HeroModelViewerInner({
   const modelAnchorRef = useRef<THREE.Group>(null);
   const chargeRingRef = useRef<THREE.Mesh>(null);
   const powerProgress = useRef(0);
+  const entranceProgressRef = useRef(0);
+  const leaveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    entranceProgressRef.current = 0;
+    if (modelAnchorRef.current) {
+      modelAnchorRef.current.position.y = -0.35;
+      modelAnchorRef.current.scale.setScalar(0.86);
+    }
+  }, [heroId, resolvedModelUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (leaveTimerRef.current !== null) {
+        window.clearTimeout(leaveTimerRef.current);
+      }
+    };
+  }, []);
 
   const { clonedBody, flashableMaterials } = useMemo(() => {
     const c = scene.clone(true);
@@ -298,6 +316,14 @@ function HeroModelViewerInner({
     );
     const p = powerProgress.current;
 
+    if (modelAnchorRef.current) {
+      const ep = Math.min(1, entranceProgressRef.current + delta / 0.55);
+      entranceProgressRef.current = ep;
+      const eased = 1 - Math.pow(1 - ep, 3);
+      modelAnchorRef.current.position.y = -0.35 * (1 - eased);
+      modelAnchorRef.current.scale.setScalar(0.86 + 0.14 * eased);
+    }
+
     if (rootRef.current) {
       rootRef.current.scale.setScalar(scale * (1 + p * 0.025));
 
@@ -398,6 +424,10 @@ function HeroModelViewerInner({
 
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
+    if (leaveTimerRef.current !== null) {
+      window.clearTimeout(leaveTimerRef.current);
+      leaveTimerRef.current = null;
+    }
     if (!hovered) {
       setHovered(true);
       sfx.playPowerShowcase(element);
@@ -408,9 +438,15 @@ function HeroModelViewerInner({
 
   const handlePointerOut = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
-    setHovered(false);
-    onHoverChange?.(false);
-    document.body.style.cursor = 'auto';
+    if (leaveTimerRef.current !== null) {
+      window.clearTimeout(leaveTimerRef.current);
+    }
+    leaveTimerRef.current = window.setTimeout(() => {
+      leaveTimerRef.current = null;
+      setHovered(false);
+      onHoverChange?.(false);
+      document.body.style.cursor = 'auto';
+    }, 120);
   };
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
@@ -422,15 +458,18 @@ function HeroModelViewerInner({
   const auraColors = ELEMENT_AURA_COLOR[element];
 
   return (
-    <group
-      ref={rootRef}
-      position={position}
-      rotation={rotation}
-      scale={scale}
-      onPointerOver={handlePointerOver}
-      onPointerOut={handlePointerOut}
-      onClick={handleClick}
-    >
+    <group ref={rootRef} position={position} rotation={rotation} scale={scale}>
+      {/* Static invisible cylinder hitbox decouples raycasting from animated limbs */}
+      <mesh
+        position={[0, 1.05, 0]}
+        onPointerOver={handlePointerOver}
+        onPointerOut={handlePointerOut}
+        onClick={handleClick}
+      >
+        <cylinderGeometry args={[0.78, 0.84, 2.25, 16]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+
       <group ref={modelAnchorRef}>
         <primitive object={clonedBody} />
       </group>
