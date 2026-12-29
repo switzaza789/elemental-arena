@@ -251,7 +251,7 @@ export const SanctuaryHeroScene: React.FC<SanctuaryHeroSceneProps> = ({
   onHeroTap,
 }) => {
   return (
-    <div className="fixed inset-0 z-0">
+    <div className="fixed inset-0 z-0 bg-[#090807]">
       <Canvas
         shadows
         dpr={[1, 1.5]}

@@ -62,7 +62,7 @@ export const HandDock: React.FC<HandDockProps> = ({
         className={`relative flex w-full max-w-full items-end pb-1 tactical-scroll ${
           isMobile
             ? 'justify-start overflow-x-auto pt-3'
-            : 'justify-center overflow-visible pt-0'
+            : 'justify-center overflow-visible pt-0 pr-[104px] xl:pr-0'
         }`}
       >
         {handCount === 0 ? (
@@ -129,7 +129,7 @@ export const HandDock: React.FC<HandDockProps> = ({
                       : isHovered && !isMobile
                         ? 'translateY(-24px) scale(1.08) rotate(0deg)'
                         : `translateY(${fanArchY}px) rotate(${fanRotate}deg)`,
-                    marginLeft: isMobile || index === 0 ? 0 : handCount >= 6 ? '-18px' : '-8px',
+                    marginLeft: isMobile || index === 0 ? 0 : handCount >= 6 ? '-28px' : '-10px',
                     zIndex: isSelected ? 40 : isHovered ? 35 : 10 + index,
                   }}
                   className={`relative shrink-0 transition-transform duration-200 ease-out ${

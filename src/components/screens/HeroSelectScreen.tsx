@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { HelpCircle, Shield, Sparkles, Swords, Users, Zap } from 'lucide-react';
+import { HelpCircle, Shield, Sparkles, Swords, Users, Volume2, VolumeX, Zap } from 'lucide-react';
 import { GuideCodexModal } from '../ui/GuideCodexModal';
 import { sfx } from '../../audio/sfxEngine';
 import { soundManager } from '../../utils/soundManager';
@@ -65,7 +65,14 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
   const [is3DShowcaseActive, setIs3DShowcaseActive] = useState(false);
   const [tapPulse, setTapPulse] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const [isMuted, setIsMuted] = useState<boolean>(() => sfx.isMuted());
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+
+  const handleToggleMute = () => {
+    const nextMuted = sfx.toggleMute();
+    soundManager.setMuted(nextMuted);
+    setIsMuted(nextMuted);
+  };
 
   const selectedHero: Hero = HEROES.find((h) => h.id === selectedHeroId) ?? HEROES[0];
   const activeEquipment = equipmentByHero[selectedHeroId];
@@ -213,15 +220,26 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
         onHeroTap={handleTriggerShowcase}
       />
 
-      {/* Top-Right ? คู่มือ & คลังการ์ด Button */}
-      <button
-        type="button"
-        onClick={() => setShowGuide(true)}
-        className="obsidian-panel pointer-events-auto absolute top-4 right-3 z-20 inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-[#f4d27d] transition-colors hover:border-[#f4d27d] hover:text-white sm:top-6 sm:right-8 sm:px-3.5"
-      >
-        <HelpCircle className="h-4 w-4" />
-        คู่มือ
-      </button>
+      {/* Top-Right Controls: Mute SFX + ? คู่มือ & คลังการ์ด */}
+      <div className="pointer-events-auto absolute top-4 right-3 z-20 flex items-center gap-1.5 sm:top-6 sm:right-8">
+        <button
+          type="button"
+          onClick={handleToggleMute}
+          title={isMuted ? 'เปิดเสียง SFX' : 'ปิดเสียง SFX'}
+          aria-label={isMuted ? 'เปิดเสียง SFX' : 'ปิดเสียง SFX'}
+          className="obsidian-panel flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#d8c7a3] transition-colors hover:border-[#f4d27d] hover:text-white"
+        >
+          {isMuted ? <VolumeX className="h-4 w-4 text-[#f43f5e]" /> : <Volume2 className="h-4 w-4" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowGuide(true)}
+          className="obsidian-panel inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-[#f4d27d] transition-colors hover:border-[#f4d27d] hover:text-white sm:px-3.5"
+        >
+          <HelpCircle className="h-4 w-4" />
+          คู่มือ
+        </button>
+      </div>
 
       {/* Top Display Title */}
       <header className="relative z-10 pt-9 text-center sm:pt-0">

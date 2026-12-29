@@ -1,4 +1,4 @@
-import React, { Component, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Component, Suspense, useMemo } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 
@@ -38,36 +38,13 @@ function LoadedArenaDiorama() {
 }
 
 /**
- * Gracefully loads /models/arena_diorama.glb (Draco-enabled) if present on disk.
- * Guards against Vite's SPA HTML fallback so a missing file produces zero errors.
+ * Loads /models/arena_diorama.glb (Draco-enabled) directly inside an ErrorBoundary
+ * so there is no redundant HEAD probe and any unexpected load failure stays silent.
  */
-export const ArenaDiorama: React.FC = () => {
-  const [available, setAvailable] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch(DIORAMA_URL, { method: 'HEAD' })
-      .then((res) => {
-        const ct = (res.headers.get('content-type') ?? '').toLowerCase();
-        if (!cancelled && res.ok && !ct.includes('text/html')) {
-          setAvailable(true);
-        }
-      })
-      .catch(() => {
-        // Optional asset not yet present; stay silent
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (!available) return null;
-
-  return (
-    <DioramaErrorBoundary>
-      <Suspense fallback={null}>
-        <LoadedArenaDiorama />
-      </Suspense>
-    </DioramaErrorBoundary>
-  );
-};
+export const ArenaDiorama: React.FC = () => (
+  <DioramaErrorBoundary>
+    <Suspense fallback={null}>
+      <LoadedArenaDiorama />
+    </Suspense>
+  </DioramaErrorBoundary>
+);
