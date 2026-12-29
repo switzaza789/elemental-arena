@@ -71,7 +71,7 @@ function SanctuaryInterior({
 
     const baseX = isCompact ? 0 : 0.2;
     const baseY = isCompact ? 1.85 : 1.32;
-    const baseZ = isCompact ? 6.2 : 4.95;
+    const baseZ = isCompact ? 6.2 : 5.05;
 
     state.camera.position.x = THREE.MathUtils.lerp(
       state.camera.position.x,
@@ -100,7 +100,7 @@ function SanctuaryInterior({
       </Suspense>
 
       {/* Atmospheric fog tinted per hero element blending far stone into backdrop */}
-      <fog attach="fog" args={[atmosphere.fog, 7.5, 21]} />
+      <fog attach="fog" args={[atmosphere.fog, 5.5, 16.5]} />
 
       {/* RoV 3-Point Hero Showcase Lighting complementing the real Twilight HDRI */}
       <directionalLight
@@ -137,7 +137,7 @@ function SanctuaryInterior({
           modelUrl={modelUrl}
           equipment={equipment}
           position={[0, 0, 0]}
-          rotation={[0, isCompact ? 0 : 0.24, 0]}
+          rotation={[0, isCompact ? 0 : 0.12, 0]}
           scale={isCompact ? 1.18 : 1.25}
           forceShowcase={forceShowcase}
           hidePedestal
@@ -256,7 +256,7 @@ export const SanctuaryHeroScene: React.FC<SanctuaryHeroSceneProps> = ({
       <Canvas
         shadows
         dpr={[1, 1.5]}
-        camera={{ position: [0.2, 1.32, 4.95], fov: 40, near: 0.1, far: 45 }}
+        camera={{ position: [0.2, 1.32, 5.05], fov: 38, near: 0.1, far: 45 }}
         gl={{
           powerPreference: 'high-performance',
           antialias: false,

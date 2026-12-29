@@ -14,6 +14,17 @@ import type { ElementType, HeroId, PlayerId } from '../types/game';
 import type { ArenaImpulseBus } from './ArenaVfx3D';
 import { ElementalAuraShader } from './ElementalAuraShader';
 
+export function sanitizeRetargetedClip(clip: THREE.AnimationClip): THREE.AnimationClip {
+  const cloned = clip.clone();
+  const allowHipsPos = clip.name === 'Defeat';
+  cloned.tracks = cloned.tracks.filter((track) => {
+    if (track.name.endsWith('.quaternion')) return true;
+    if (allowHipsPos && /hips\.position$/i.test(track.name)) return true;
+    return false;
+  });
+  return cloned;
+}
+
 const ELEMENT_AURA_COLOR: Record<ElementType, { primary: string; secondary: string }> = {
   fire: { primary: '#ff5a1f', secondary: '#fbbf24' },
   water: { primary: '#38bdf8', secondary: '#a5f3fc' },
@@ -230,7 +241,7 @@ function HeroModelViewerInner({
     const m = new THREE.AnimationMixer(clonedBody);
     const map: Record<string, THREE.AnimationAction> = {};
     for (const clip of animations) {
-      map[clip.name] = m.clipAction(clip.clone(), clonedBody);
+      map[clip.name] = m.clipAction(sanitizeRetargetedClip(clip), clonedBody);
     }
     return { mixer: m, actions: map };
   }, [clonedBody, animations]);
