@@ -8,6 +8,7 @@ import type { ElementType, HeroId } from '../types/game';
 import { useCourtyardPbrMaps } from './courtyardPbr';
 import { SoftEmberParticles } from './ElementalAuraShader';
 import { HeroModelViewer } from './HeroModelViewer';
+import { LOBBY_ELEMENT_ATMOSPHERE, LobbyElementalBackdrop } from './LobbyElementalBackdrop';
 import { createArenaMedallionTexture } from './textures';
 
 const ELEMENT_PALETTE: Record<
@@ -41,6 +42,7 @@ function SanctuaryInterior({
   onHeroTap,
 }: SanctuaryInteriorProps) {
   const palette = ELEMENT_PALETTE[element];
+  const atmosphere = LOBBY_ELEMENT_ATMOSPHERE[element];
   const floorPbr = useCourtyardPbrMaps(7, 7);
   const daisPbr = useCourtyardPbrMaps(2, 2);
   const medallionTex = useMemo(() => createArenaMedallionTexture(), []);
@@ -91,18 +93,14 @@ function SanctuaryInterior({
 
   return (
     <>
-      {/* Real 1K CC0 Twilight HDRI skybox & IBL reflections */}
+      {/* Unique Elemental Background & Atmospheric Fog per Hero */}
+      <color attach="background" args={[atmosphere.bg]} />
       <Suspense fallback={null}>
-        <Environment
-          files="/hdri/twilight.hdr"
-          background
-          backgroundBlurriness={0.12}
-          environmentIntensity={0.9}
-        />
+        <Environment files="/hdri/twilight.hdr" environmentIntensity={atmosphere.envIntensity} />
       </Suspense>
 
-      {/* Atmospheric fog gently blending the far stone floor into the twilight sky */}
-      <fog attach="fog" args={['#2b344a', 10, 26]} />
+      {/* Atmospheric fog tinted per hero element blending far stone into backdrop */}
+      <fog attach="fog" args={[atmosphere.fog, 7.5, 21]} />
 
       {/* RoV 3-Point Hero Showcase Lighting complementing the real Twilight HDRI */}
       <directionalLight
@@ -159,6 +157,9 @@ function SanctuaryInterior({
         />
       </group>
 
+      {/* Unique 3D CC0 Elemental Backdrop Props behind the Hero Dais */}
+      <LobbyElementalBackdrop element={element} altarX={altarX} altarZ={altarZ} />
+
       {/* Real PBR Cobblestone Courtyard Floor */}
       <mesh position={[0, -0.95, 0]} receiveShadow>
         <cylinderGeometry args={[16, 16.6, 0.5, 48]} />
@@ -169,7 +170,7 @@ function SanctuaryInterior({
           roughnessMap={floorPbr.roughnessMap}
           aoMap={floorPbr.aoMap}
           aoMapIntensity={0.85}
-          color="#c7b59a"
+          color={atmosphere.floorTint}
           roughness={1.0}
           metalness={0.05}
         />
@@ -185,7 +186,7 @@ function SanctuaryInterior({
           roughnessMap={daisPbr.roughnessMap}
           aoMap={daisPbr.aoMap}
           aoMapIntensity={0.85}
-          color="#d4c2a7"
+          color={atmosphere.daisTint}
           roughness={1.0}
           metalness={0.06}
         />

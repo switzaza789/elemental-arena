@@ -180,9 +180,9 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
 
   useEffect(() => {
     if (!tapPulse) return;
-    const t = window.setTimeout(() => setTapPulse(false), 1700);
+    const t = window.setTimeout(() => setTapPulse(false), 2400);
     return () => window.clearTimeout(t);
-  }, [tapPulse]);
+  }, [tapPulse, selectedHeroId]);
 
   const handleSelectHero = (id: HeroId) => {
     setSelectedHeroId(id);
@@ -246,29 +246,18 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
         <h1 className="font-display text-2xl sm:text-5xl font-black tracking-[0.06em] text-[#f2dfae] drop-shadow-[0_4px_24px_rgba(0,0,0,0.95)]">
           ELEMENTAL ARENA
         </h1>
-        <p className="mt-1 text-xs sm:text-sm text-[#c7b99b]">
-          เอาเมาส์ชี้หรือแตะที่ตัวละคร 3D เพื่อปลดปล่อยท่าโชว์พลังธาตุ
-        </p>
       </header>
 
       {/* Main Split: Left = Open Viewport for Interactive 3D Hero | Right = Ability & Loadout Tablet */}
       <main className="relative z-10 mx-auto my-3 grid w-full max-w-6xl flex-1 grid-cols-1 items-end gap-4 lg:grid-cols-[minmax(0,1fr)_480px] lg:items-center">
-        {/* Left Stage Space (stays pointer-events-none so mouse/touch directly hits the 3D Hero!) */}
+        {/* Left Stage Space (auto-plays action entrance on load & hero switch; no hover prompt needed) */}
         <div className="flex min-h-[250px] sm:min-h-[340px] flex-col items-center justify-end pb-2 lg:min-h-[420px]">
-          <button
-            type="button"
-            onClick={handleTriggerShowcase}
-            className={`pointer-events-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold shadow-lg transition-all ${
-              is3DShowcaseActive || tapPulse
-                ? 'border-[#f4cd71] bg-[#362409]/90 text-[#fef08a] scale-105'
-                : 'obsidian-panel text-[#e6d7b6] hover:border-[#e5bd66]'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5 text-[#f0c76e]" />
-            {is3DShowcaseActive || tapPulse
-              ? `${selectedHero.name} กำลังปลดปล่อยพลังธาตุ${selectedHero.elementLabel}!`
-              : 'แตะ / ชี้ที่ตัวละคร 3D เพื่อโชว์พลัง'}
-          </button>
+          {(is3DShowcaseActive || tapPulse) && (
+            <div className="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-[#f4cd71] bg-[#362409]/85 px-3.5 py-1.5 text-xs font-bold text-[#fef08a] shadow-lg backdrop-blur-sm">
+              <Sparkles className="h-3.5 w-3.5 text-[#f0c76e]" />
+              {selectedHero.name} • ธาตุ{selectedHero.elementLabel}
+            </div>
+          )}
         </div>
 
         {/* Right Carved Obsidian Hero Info, Holo Portrait Badge & Modular Equipment Tablet */}
