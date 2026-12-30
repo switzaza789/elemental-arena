@@ -12,6 +12,7 @@ import {
   SoftEmberParticles,
 } from './ElementalAuraShader';
 import { createArenaMedallionTexture } from './textures';
+import { ScenePerfMonitor } from './ScenePerfMonitor';
 
 const HERO_IDS: HeroId[] = ['ignis', 'marina', 'terra', 'aero', 'umbra'];
 
@@ -76,7 +77,7 @@ function HeroStandee25D({
   isCompact: boolean;
   onHeroTap?: () => void;
 }) {
-  const tex = useTexture(`/heroes/${heroId}.png`);
+  const tex = useTexture(`/heroes/${heroId}.webp`);
   const groupRef = useRef<THREE.Group>(null);
   const matRef = useRef<THREE.MeshBasicMaterial>(null);
   const enterRef = useRef(0);
@@ -360,10 +361,13 @@ function SanctuaryInterior({
         color={palette.sparkColor}
       />
 
-      <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur luminanceThreshold={1.05} intensity={0.45} />
-        <Vignette darkness={0.38} />
-      </EffectComposer>
+      {/* Desktop-only Selective Bloom + Vignette (disabled on mobile for 60fps) */}
+      {!isCompact && (
+        <EffectComposer multisampling={0}>
+          <Bloom mipmapBlur luminanceThreshold={1.05} intensity={0.45} />
+          <Vignette darkness={0.38} />
+        </EffectComposer>
+      )}
     </>
   );
 }
@@ -392,7 +396,7 @@ export const SanctuaryHeroScene: React.FC<SanctuaryHeroSceneProps> = ({
         camera={{ position: [0.2, 1.32, 5.05], fov: 38, near: 0.1, far: 45 }}
         gl={{
           powerPreference: 'high-performance',
-          antialias: false,
+          antialias: true,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.0,
         }}
@@ -405,11 +409,12 @@ export const SanctuaryHeroScene: React.FC<SanctuaryHeroSceneProps> = ({
             onHeroTap={onHeroTap}
           />
         </Suspense>
+        <ScenePerfMonitor />
       </Canvas>
     </div>
   );
 };
 
 HERO_IDS.forEach((id) => {
-  useTexture.preload(`/heroes/${id}.png`);
+  useTexture.preload(`/heroes/${id}.webp`);
 });

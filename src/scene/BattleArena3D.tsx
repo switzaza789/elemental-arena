@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Html } from '@react-three/drei';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   getAdjacentSlots,
   getCardDisplayedHp,
@@ -17,6 +18,7 @@ import { Card3D } from './Card3D';
 import { DiceRoll3D, type DiceRollState } from './DiceRoll3D';
 import { HeroModelViewer } from './HeroModelViewer';
 import { createRunicSlotTexture } from './textures';
+import { ScenePerfMonitor } from './ScenePerfMonitor';
 
 export interface ActiveLunge3D {
   owner: PlayerId;
@@ -241,6 +243,48 @@ const FLOAT_TONE_COLOR: Record<SlotFloatingText['tone'], string> = {
 const FLOAT_TEXT_SHADOW =
   '0 3px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 6px 16px rgba(0,0,0,0.95)';
 
+let cachedSlotFrameGeo: THREE.BufferGeometry | null = null;
+let cachedSlotFloorGeo: THREE.PlaneGeometry | null = null;
+let cachedCenterStepGeo: THREE.BoxGeometry | null = null;
+let cachedCenterGrooveGeo: THREE.BoxGeometry | null = null;
+
+function getSharedSlotGeometries() {
+  if (!cachedSlotFrameGeo) {
+    const top = new THREE.BoxGeometry(1.92, 0.075, 0.085);
+    top.translate(0, 0.042, -1.24);
+    const bot = new THREE.BoxGeometry(1.92, 0.075, 0.085);
+    bot.translate(0, 0.042, 1.24);
+    const left = new THREE.BoxGeometry(0.085, 0.075, 2.56);
+    left.translate(-0.918, 0.042, 0);
+    const right = new THREE.BoxGeometry(0.085, 0.075, 2.56);
+    right.translate(0.918, 0.042, 0);
+    const merged = mergeGeometries([top, bot, left, right], false);
+    top.dispose();
+    bot.dispose();
+    left.dispose();
+    right.dispose();
+    if (!merged) {
+      throw new Error('Failed to merge card slot frame geometries');
+    }
+    cachedSlotFrameGeo = merged;
+  }
+  if (!cachedSlotFloorGeo) {
+    cachedSlotFloorGeo = new THREE.PlaneGeometry(1.76, 2.42);
+  }
+  if (!cachedCenterStepGeo) {
+    cachedCenterStepGeo = new THREE.BoxGeometry(1.98, 0.08, 2.66);
+  }
+  if (!cachedCenterGrooveGeo) {
+    cachedCenterGrooveGeo = new THREE.BoxGeometry(2.06, 0.018, 2.74);
+  }
+  return {
+    frameGeo: cachedSlotFrameGeo,
+    floorGeo: cachedSlotFloorGeo,
+    centerStepGeo: cachedCenterStepGeo,
+    centerGrooveGeo: cachedCenterGrooveGeo,
+  };
+}
+
 interface BattleArena3DProps {
   state: GameState;
   playerEquipment?: HeroEquipmentSelection;
@@ -319,6 +363,7 @@ function ArenaContent(props: BattleArena3DProps) {
   const isPortrait = size.width / Math.max(1, size.height) < 0.92;
 
   const slotTextures = useMemo(() => [0, 1, 2, 3, 4].map((i) => createRunicSlotTexture(i)), []);
+  const slotGeos = useMemo(() => getSharedSlotGeometries(), []);
 
   const isPlayerTurn = state.activePlayer === 'player' && state.phase === 'playing';
   const activeHintCard = selectedHandCard ?? previewHandCard;
@@ -417,13 +462,16 @@ function ArenaContent(props: BattleArena3DProps) {
             {/* Elevated Warm Sandstone Step + Glowing Floor Groove for CENTER x2 (Slot III) */}
             {isCenter && (
               <>
-                <mesh position={[0, -0.04, 0]} castShadow receiveShadow>
-                  <boxGeometry args={[1.98, 0.08, 2.66]} />
+                <mesh
+                  geometry={slotGeos.centerStepGeo}
+                  position={[0, -0.04, 0]}
+                  castShadow
+                  receiveShadow
+                >
                   <meshStandardMaterial color="#a68e6e" roughness={0.86} metalness={0.08} />
                 </mesh>
                 {/* Luminous floor groove ringing the base of Center Slot III */}
-                <mesh position={[0, -0.068, 0]}>
-                  <boxGeometry args={[2.06, 0.018, 2.74]} />
+                <mesh geometry={slotGeos.centerGrooveGeo} position={[0, -0.068, 0]}>
                   <meshStandardMaterial
                     color="#fbbf24"
                     emissive="#f59e0b"
@@ -436,6 +484,7 @@ function ArenaContent(props: BattleArena3DProps) {
 
             {/* Recessed Runic Socket Floor */}
             <mesh
+              geometry={slotGeos.floorGeo}
               position={[0, 0.008, 0]}
               rotation={[-Math.PI / 2, 0, 0]}
               receiveShadow
@@ -457,7 +506,6 @@ function ArenaContent(props: BattleArena3DProps) {
                 }
               }}
             >
-              <planeGeometry args={[1.76, 2.42]} />
               <meshStandardMaterial
                 map={slotTextures[slot.slotIndex]}
                 roughness={0.72}
@@ -487,39 +535,8 @@ function ArenaContent(props: BattleArena3DProps) {
               />
             </mesh>
 
-            {/* 4-Bar Raised Beveled Metallic Frame forming true 3D Socket Cavity */}
-            <mesh position={[0, 0.042, -1.24]} castShadow receiveShadow>
-              <boxGeometry args={[1.92, 0.075, 0.085]} />
-              <meshStandardMaterial
-                color={frameColor}
-                roughness={0.28}
-                metalness={0.88}
-                emissive={frameEmissive}
-                emissiveIntensity={frameEmissiveIntensity}
-              />
-            </mesh>
-            <mesh position={[0, 0.042, 1.24]} castShadow receiveShadow>
-              <boxGeometry args={[1.92, 0.075, 0.085]} />
-              <meshStandardMaterial
-                color={frameColor}
-                roughness={0.28}
-                metalness={0.88}
-                emissive={frameEmissive}
-                emissiveIntensity={frameEmissiveIntensity}
-              />
-            </mesh>
-            <mesh position={[-0.918, 0.042, 0]} castShadow receiveShadow>
-              <boxGeometry args={[0.085, 0.075, 2.56]} />
-              <meshStandardMaterial
-                color={frameColor}
-                roughness={0.28}
-                metalness={0.88}
-                emissive={frameEmissive}
-                emissiveIntensity={frameEmissiveIntensity}
-              />
-            </mesh>
-            <mesh position={[0.918, 0.042, 0]} castShadow receiveShadow>
-              <boxGeometry args={[0.085, 0.075, 2.56]} />
+            {/* Merged 4-Bar Raised Beveled Metallic Frame (1 draw call per slot instead of 4!) */}
+            <mesh geometry={slotGeos.frameGeo} receiveShadow>
               <meshStandardMaterial
                 color={frameColor}
                 roughness={0.28}
@@ -812,7 +829,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         onPointerMissed={() => props.onBackgroundClick?.()}
         gl={{
           powerPreference: 'high-performance',
-          antialias: false,
+          antialias: true,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.0,
         }}
@@ -834,6 +851,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
             <Vignette darkness={0.62} />
           </EffectComposer>
         )}
+        <ScenePerfMonitor />
       </Canvas>
     </div>
   );

@@ -236,42 +236,56 @@ function HeroModelViewerInner({
   }, [scene, hidePedestal]);
 
   // Automatic 6-Clip Blender NLA Animation State Machine:
-  // Isolated per-instance mixer + cloned clips prevent stale Lobby/Battle bindings and A-pose freeze.
-  const { mixer, actions } = useMemo(() => {
+  // Create/dispose AnimationMixer inside useEffect so React 19 StrictMode remounts cleanly.
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const actionsRef = useRef<Record<string, THREE.AnimationAction>>({});
+
+  useEffect(() => {
     const m = new THREE.AnimationMixer(clonedBody);
     const map: Record<string, THREE.AnimationAction> = {};
     for (const clip of animations) {
       map[clip.name] = m.clipAction(sanitizeRetargetedClip(clip), clonedBody);
     }
-    return { mixer: m, actions: map };
+    mixerRef.current = m;
+    actionsRef.current = map;
+
+    return () => {
+      m.stopAllAction();
+      m.uncacheRoot(clonedBody);
+      mixerRef.current = null;
+      actionsRef.current = {};
+    };
   }, [clonedBody, animations]);
 
+  // Dispose cloned per-instance body materials when unmounting to prevent GPU leaks
   useEffect(() => {
     return () => {
-      mixer.stopAllAction();
-      mixer.uncacheRoot(clonedBody);
+      flashableMaterials.forEach((entry) => entry.mat.dispose());
     };
-  }, [mixer, clonedBody]);
+  }, [flashableMaterials]);
 
-  const hasBakedIdle = Boolean(actions?.Idle);
-  const hasBakedShowcase = Boolean(actions?.Showcase);
+  const clipNames = useMemo(() => new Set(animations.map((c) => c.name)), [animations]);
+  const hasBakedIdle = clipNames.has('Idle');
+  const hasBakedShowcase = clipNames.has('Showcase');
   const hitClipTriggeredRef = useRef(false);
 
   const desiredClipName = useMemo(() => {
-    if (matchOutcome === 'defeat' && actions?.Defeat) return 'Defeat';
-    if (matchOutcome === 'victory' && actions?.Victory) return 'Victory';
-    if (isChargingSkill && actions?.CastSkill) return 'CastSkill';
-    if ((hovered || forceShowcase) && actions?.Showcase) return 'Showcase';
-    if (actions?.Idle) return 'Idle';
+    if (matchOutcome === 'defeat' && clipNames.has('Defeat')) return 'Defeat';
+    if (matchOutcome === 'victory' && clipNames.has('Victory')) return 'Victory';
+    if (isChargingSkill && clipNames.has('CastSkill')) return 'CastSkill';
+    if ((hovered || forceShowcase) && clipNames.has('Showcase')) return 'Showcase';
+    if (clipNames.has('Idle')) return 'Idle';
     return null;
-  }, [matchOutcome, isChargingSkill, hovered, forceShowcase, actions]);
+  }, [matchOutcome, isChargingSkill, hovered, forceShowcase, clipNames]);
 
   useEffect(() => {
-    if (!desiredClipName || !actions) return;
-    const nextAction = actions[desiredClipName];
+    const m = mixerRef.current;
+    const map = actionsRef.current;
+    if (!m || !desiredClipName) return;
+    const nextAction = map[desiredClipName];
     if (!nextAction) return;
 
-    Object.entries(actions).forEach(([name, act]) => {
+    Object.entries(map).forEach(([name, act]) => {
       if (act && name !== desiredClipName && name !== 'Hit') {
         act.fadeOut(0.2);
       }
@@ -289,8 +303,8 @@ function HeroModelViewerInner({
       nextAction.clampWhenFinished = false;
     }
     nextAction.fadeIn(0.2).play();
-    mixer.update(0);
-  }, [actions, desiredClipName, mixer]);
+    m.update(0);
+  }, [clonedBody, animations, desiredClipName]);
 
   const parts = useMemo(() => {
     const findExact = (name: string): THREE.Object3D | null => {
@@ -335,7 +349,7 @@ function HeroModelViewerInner({
 
   // Fallback procedural idle & showcase motion when the .glb has no embedded Idle/Showcase clips
   useFrame(({ clock }, delta) => {
-    mixer.update(Math.min(delta, 0.05));
+    mixerRef.current?.update(Math.min(delta, 0.05));
     const t = clock.elapsedTime;
     const targetPower = showcaseActive ? 1 : 0;
     powerProgress.current = THREE.MathUtils.lerp(
@@ -363,7 +377,7 @@ function HeroModelViewerInner({
         // Trigger baked Blender "Hit" clip once on frame 0 without setState!
         if (!hitClipTriggeredRef.current) {
           hitClipTriggeredRef.current = true;
-          const hitAct = actions?.Hit;
+          const hitAct = actionsRef.current.Hit;
           if (hitAct && !matchOutcome) {
             hitAct.reset();
             hitAct.setLoop(THREE.LoopOnce, 1);

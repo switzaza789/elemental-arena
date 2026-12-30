@@ -197,7 +197,7 @@ export const ArenaEnvironment: React.FC<ArenaEnvironmentProps> = ({
       </mesh>
 
       {/* Stepped Dark Brushed-Stone Curved Plinth — Tier 2 + Burnished Gold Trim Lip */}
-      <mesh geometry={arenaGeos.tier2} position={[0, -0.62, 0]} receiveShadow castShadow>
+      <mesh geometry={arenaGeos.tier2} position={[0, -0.62, 0]} receiveShadow>
         <meshStandardMaterial color="#32313b" roughness={0.74} metalness={0.2} />
       </mesh>
       <mesh geometry={arenaGeos.tier2Lip} position={[0, -0.44, 0]} receiveShadow>
@@ -205,7 +205,7 @@ export const ArenaEnvironment: React.FC<ArenaEnvironmentProps> = ({
       </mesh>
 
       {/* Tier 1 Curved Main Board Body + Smooth Dark Slate PBR Top */}
-      <mesh geometry={arenaGeos.tier1} position={[0, -0.25, 0]} receiveShadow castShadow>
+      <mesh geometry={arenaGeos.tier1} position={[0, -0.25, 0]} receiveShadow>
         <meshStandardMaterial color="#2a2932" roughness={0.72} metalness={0.22} />
       </mesh>
       <mesh geometry={arenaGeos.topSlate} position={[0, -0.012, 0]} receiveShadow>
@@ -223,19 +223,19 @@ export const ArenaEnvironment: React.FC<ArenaEnvironmentProps> = ({
       </mesh>
 
       {/* Continuous Curved Burnished Gold Outer Frame Rail */}
-      <mesh geometry={arenaGeos.goldRail} position={[0, 0.045, 0]} castShadow receiveShadow>
+      <mesh geometry={arenaGeos.goldRail} position={[0, 0.045, 0]} receiveShadow>
         <meshStandardMaterial color="#cfa148" roughness={0.32} metalness={0.86} />
       </mesh>
 
       {/* Player Hero Octagonal Pedestal: Smooth Slate Top + Solid Dark Brushed Sides + Metallic Bevel */}
       <group position={[playerHeroPos[0], 0, playerHeroPos[2]]}>
         {/* Solid dark brushed-stone sides (zero stretched UVs) */}
-        <mesh position={[0, -0.58, 0]} receiveShadow castShadow>
+        <mesh position={[0, -0.58, 0]} receiveShadow>
           <cylinderGeometry args={[1.38, 1.66, 1.12, 8]} />
           <meshStandardMaterial color="#2a2932" roughness={0.7} metalness={0.28} />
         </mesh>
         {/* Metallic beveled collar rim */}
-        <mesh position={[0, -0.06, 0]} castShadow receiveShadow>
+        <mesh position={[0, -0.06, 0]} receiveShadow>
           <cylinderGeometry args={[1.44, 1.48, 0.1, 8]} />
           <meshStandardMaterial color="#c99d46" roughness={0.32} metalness={0.88} />
         </mesh>
@@ -269,11 +269,11 @@ export const ArenaEnvironment: React.FC<ArenaEnvironmentProps> = ({
 
       {/* AI Hero Octagonal Pedestal: Smooth Slate Top + Solid Dark Brushed Sides + Silver/Gold Bevel */}
       <group position={[aiHeroPos[0], 0, aiHeroPos[2]]}>
-        <mesh position={[0, -0.58, 0]} receiveShadow castShadow>
+        <mesh position={[0, -0.58, 0]} receiveShadow>
           <cylinderGeometry args={[1.32, 1.58, 1.12, 8]} />
           <meshStandardMaterial color="#2a2932" roughness={0.7} metalness={0.28} />
         </mesh>
-        <mesh position={[0, -0.06, 0]} castShadow receiveShadow>
+        <mesh position={[0, -0.06, 0]} receiveShadow>
           <cylinderGeometry args={[1.38, 1.42, 0.1, 8]} />
           <meshStandardMaterial color="#9fa6b8" roughness={0.32} metalness={0.88} />
         </mesh>

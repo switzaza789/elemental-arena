@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { ElementType } from '../types/game';
@@ -339,6 +339,18 @@ export const ElementalAuraShader: React.FC<ElementalAuraShaderProps> = ({
       }),
     [palette]
   );
+
+  useEffect(() => {
+    return () => {
+      ribbonMaterials.forEach((mat) => mat.dispose());
+    };
+  }, [ribbonMaterials]);
+
+  useEffect(() => {
+    return () => {
+      groundMat.dispose();
+    };
+  }, [groundMat]);
 
   useFrame(({ clock }, delta) => {
     const t = clock.elapsedTime;
