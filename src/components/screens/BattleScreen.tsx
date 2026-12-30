@@ -414,7 +414,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         } else if (ev.kind === 'banner') {
           setActiveBanner(ev.banner);
           if (ev.banner.type === 'combo') {
-            soundManager.play('combo_trigger', 0.85);
+            sfx.playBuffApply();
           } else if (ev.banner.type === 'trap') {
             sfx.playTrapTrigger();
             spawnVfx({
@@ -425,7 +425,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               durationMs: 780,
             });
           } else if (ev.banner.type === 'skill') {
-            sfx.playHeroSkill();
+            sfx.playHeroSkill(gameState.players[gameState.activePlayer].hero.element);
           }
 
           if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
@@ -435,7 +435,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         }
       }
     },
-    [flashError, gameState.players, prefersReducedMotion, spawnVfx, triggerHeroCastShowcase]
+    [
+      flashError,
+      gameState.activePlayer,
+      gameState.players,
+      prefersReducedMotion,
+      spawnVfx,
+      triggerHeroCastShowcase,
+    ]
   );
 
   // Exact 2-Beat Combat Orchestrator:
@@ -471,8 +478,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       };
 
       setPendingImpact(true);
-      // Beat 1: Immediate cast_whoosh (ranged/skill uses layered ranged cast fallback)
-      soundManager.play('cast_whoosh', 0.9, () => sfx.playRangedCast());
+      // Beat 1: Immediate launch SFX (ranged/spear vs melee strike)
+      if (spearEv) {
+        sfx.playHeroSkill(preState.players[spearEv.caster].hero.element);
+      } else if (lungeEv && lungeEv.target.kind === 'hero') {
+        sfx.playRangedCast();
+      } else {
+        sfx.playAttackStrike(false);
+      }
 
       if (lungeEv) {
         const fromPos = getSlotWorldPosition(lungeEv.attackerOwner, lungeEv.attackerSlot);
@@ -628,6 +641,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       [gameState.activePlayer]: prev[gameState.activePlayer] + 1,
     }));
     sfx.playTurnStart(isSelf);
+    if (isSelf) {
+      window.setTimeout(() => sfx.playCardDraw(), 240);
+    }
 
     uiSeq += 1;
     setTurnBanner({ id: uiSeq, isSelf, turnNumber: gameState.turnNumber });

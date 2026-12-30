@@ -139,10 +139,22 @@ function triggerImpactBeat(
   item: ArenaVfxItem,
   impulseBus: React.MutableRefObject<ArenaImpulseBus>
 ): void {
-  soundManager.play(
-    item.shieldBlocked ? 'shield_block' : 'hit_heavy',
-    item.heavy ? 0.95 : 0.85,
-    () => (item.shieldBlocked ? sfx.playShieldGain() : sfx.playAttackStrike(Boolean(item.heavy)))
+  const isSkillBlast =
+    item.kind === 'hero_active_spear' ||
+    item.kind === 'fire_meteor' ||
+    item.kind === 'armor_burst_beam';
+  const impactKey = item.shieldBlocked
+    ? 'shield_block'
+    : isSkillBlast
+      ? item.element === 'water'
+        ? 'skill_ice'
+        : 'skill_fire'
+      : item.kind === 'card_ranged_projectile'
+        ? 'attack_ranged'
+        : 'attack_melee';
+
+  soundManager.play(impactKey, item.heavy ? 0.96 : 0.86, () =>
+    item.shieldBlocked ? sfx.playShieldGain() : sfx.playAttackStrike(Boolean(item.heavy))
   );
   impulseBus.current.shakeEnergy = Math.max(
     impulseBus.current.shakeEnergy,

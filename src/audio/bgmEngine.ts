@@ -133,15 +133,9 @@ class BgmEngine {
       window.clearInterval(this.stepTimer);
       this.stepTimer = null;
     }
-    if (this.mp3Source) {
-      try {
-        this.mp3Source.stop();
-        this.mp3Source.disconnect();
-      } catch {
-        // already stopped
-      }
-      this.mp3Source = null;
-    }
+    const oldSource = this.mp3Source;
+    this.mp3Source = null;
+
     if (this.trackGain && this.ctx) {
       const oldGain = this.trackGain;
       this.trackGain = null;
@@ -150,12 +144,27 @@ class BgmEngine {
       oldGain.gain.setValueAtTime(oldGain.gain.value, now);
       oldGain.gain.linearRampToValueAtTime(0, now + CROSSFADE_SEC);
       window.setTimeout(() => {
+        if (oldSource) {
+          try {
+            oldSource.stop();
+            oldSource.disconnect();
+          } catch {
+            // already stopped
+          }
+        }
         try {
           oldGain.disconnect();
         } catch {
           // ignore
         }
       }, CROSSFADE_SEC * 1000 + 120);
+    } else if (oldSource) {
+      try {
+        oldSource.stop();
+        oldSource.disconnect();
+      } catch {
+        // already stopped
+      }
     }
   }
 
