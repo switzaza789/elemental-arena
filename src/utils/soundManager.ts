@@ -19,11 +19,16 @@ class SoundManager {
   private cache = new Map<SoundKey, AudioBuffer | 'missing'>();
   private loading = new Map<SoundKey, Promise<AudioBuffer | null>>();
   private muted = false;
+  private volume = 0.85;
   private warmed = false;
 
   constructor() {
     if (typeof window !== 'undefined') {
       this.muted = window.localStorage.getItem('ea_muted') === '1';
+      const savedVol = Number(window.localStorage.getItem('ea_sfx_vol'));
+      if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
+        this.volume = savedVol;
+      }
       const unlockOnce = () => {
         this.unlock();
         window.removeEventListener('pointerdown', unlockOnce);
@@ -78,6 +83,13 @@ class SoundManager {
     this.muted = muted;
     if (typeof window !== 'undefined') {
       window.localStorage.setItem('ea_muted', muted ? '1' : '0');
+    }
+  }
+
+  public setVolume(next: number): void {
+    this.volume = Math.max(0, Math.min(1, next));
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('ea_sfx_vol', String(this.volume));
     }
   }
 
@@ -136,7 +148,7 @@ class SoundManager {
       source.playbackRate.value = 0.92 + Math.random() * 0.16;
 
       const gain = ctx.createGain();
-      gain.gain.value = volume;
+      gain.gain.value = volume * this.volume;
 
       source.connect(gain);
       gain.connect(ctx.destination);

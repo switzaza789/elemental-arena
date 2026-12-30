@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { bgm } from './audio/bgmEngine';
 import type { PvpMatchSession } from './components/screens/BattleScreen';
 import { HeroSelectScreen } from './components/screens/HeroSelectScreen';
 import { DEFAULT_HERO_EQUIPMENT, type HeroEquipmentSelection } from './data/equipment';
@@ -19,6 +20,11 @@ interface MatchConfig {
 
 export default function App() {
   const [match, setMatch] = useState<MatchConfig | null>(null);
+
+  // Smooth 0.8s BGM crossfade between Lobby and Battle scenes
+  useEffect(() => {
+    bgm.playTrack(match ? 'battle' : 'lobby');
+  }, [match]);
 
   // Auto-reconnect into an active PvP match if the player refreshed the browser tab within 30s
   useEffect(() => {

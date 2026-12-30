@@ -10,15 +10,13 @@ import {
   Sparkles,
   Swords,
   Users,
-  Volume2,
-  VolumeX,
   X,
   Zap,
 } from 'lucide-react';
+import { AudioControlPopover } from '../ui/AudioControlPopover';
 import { DeckBuilderModal } from '../ui/DeckBuilderModal';
 import { GuideCodexModal } from '../ui/GuideCodexModal';
 import { sfx } from '../../audio/sfxEngine';
-import { soundManager } from '../../utils/soundManager';
 import {
   getActiveDeckSlot,
   loadDeckStore,
@@ -94,18 +92,11 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
   const [deckStore, setDeckStore] = useState<DeckStoreState>(() => loadDeckStore());
   const activeDeckSlot = getActiveDeckSlot(deckStore);
   const deckCardIdsRef = useRef<string[]>(activeDeckSlot.cardIds);
-  const [isMuted, setIsMuted] = useState<boolean>(() => sfx.isMuted());
 
   useEffect(() => {
     deckCardIdsRef.current = activeDeckSlot.cardIds;
   }, [activeDeckSlot.cardIds]);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-
-  const handleToggleMute = () => {
-    const nextMuted = sfx.toggleMute();
-    soundManager.setMuted(nextMuted);
-    setIsMuted(nextMuted);
-  };
 
   const selectedHero: Hero = HEROES.find((h) => h.id === selectedHeroId) ?? HEROES[0];
   const activeEquipment = DEFAULT_HERO_EQUIPMENT[selectedHeroId];
@@ -322,24 +313,17 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
         onHeroTap={handleTriggerShowcase}
       />
 
-      {/* Top-Right Controls: Mute SFX + จัดเด็ค + ? คู่มือ */}
+      {/* Top-Right Controls: Audio Mixer (BGM/SFX) + จัดเด็ค + ? คู่มือ */}
       <div className="pointer-events-auto absolute top-4 right-3 z-20 flex items-center gap-1.5 sm:top-6 sm:right-8">
-        <button
-          type="button"
-          onClick={handleToggleMute}
-          title={isMuted ? 'เปิดเสียง SFX' : 'ปิดเสียง SFX'}
-          aria-label={isMuted ? 'เปิดเสียง SFX' : 'ปิดเสียง SFX'}
-          className="obsidian-panel flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#d8c7a3] transition-colors hover:border-[#f4d27d] hover:text-white"
-        >
-          {isMuted ? <VolumeX className="h-4 w-4 text-[#f43f5e]" /> : <Volume2 className="h-4 w-4" />}
-        </button>
+        <AudioControlPopover />
         <button
           type="button"
           onClick={() => setShowDeckBuilder(true)}
           className="obsidian-panel inline-flex cursor-pointer items-center gap-1.5 rounded-full border-[#38bdf8]/60 px-3 py-1.5 text-xs font-bold text-[#bae6fd] transition-colors hover:border-[#7dd3fc] hover:text-white sm:px-3.5"
         >
           <Layers className="h-4 w-4 text-[#38bdf8]" />
-          จัดเด็ค ({activeDeckSlot.cardIds.length}/30)
+          <span className="max-w-[120px] truncate sm:max-w-[180px]">{activeDeckSlot.name}</span>
+          <span className="text-[10px] text-[#7dd3fc]">({activeDeckSlot.cardIds.length}/30)</span>
         </button>
         <button
           type="button"
@@ -469,6 +453,23 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
                 {selectedHero.activeDescription}
               </p>
             </div>
+          </div>
+
+          {/* Active Deck Summary Bar */}
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[#38bdf8]/35 bg-[#0b1824]/80 px-3 py-2 text-xs">
+            <div className="flex min-w-0 items-center gap-2">
+              <Layers className="h-3.5 w-3.5 shrink-0 text-[#38bdf8]" />
+              <span className="truncate font-semibold text-[#e0f2fe]">
+                เด็คที่ใช้งาน: <strong className="text-[#f4d27d]">{activeDeckSlot.name}</strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowDeckBuilder(true)}
+              className="shrink-0 cursor-pointer rounded-md border border-[#38bdf8]/50 bg-[#0d2a3f] px-2 py-0.5 text-[11px] font-bold text-[#bae6fd] hover:border-[#7dd3fc] hover:text-white"
+            >
+              เปลี่ยน / จัดเด็ค
+            </button>
           </div>
 
           {/* Mode Toggle (vs AI / PvP 1v1) + Controls */}

@@ -10,10 +10,9 @@ import {
   ShieldAlert,
   Sparkles,
   Swords,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import type { HeroEquipmentSelection } from '../../data/equipment';
+import { AudioControlPopover } from '../ui/AudioControlPopover';
 import { sfx } from '../../audio/sfxEngine';
 import { soundManager } from '../../utils/soundManager';
 import {
@@ -204,7 +203,6 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   const [turn1PlayedCard, setTurn1PlayedCard] = useState(false);
   const [turn1Attacked, setTurn1Attacked] = useState(false);
   const [turn1Ended, setTurn1Ended] = useState(false);
-  const [isMuted, setIsMuted] = useState<boolean>(() => sfx.isMuted());
 
   // 3D & Juice states
   const [heroFloats, setHeroFloats] = useState<Record<PlayerId, FloatingNumberItem[]>>({
@@ -391,6 +389,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                 ? getHeroWorldPosition(ev.target.owner, isPortraitNow)
                 : ([0, 0.2, 0] as [number, number, number]);
 
+          if (ev.vfx === 'frost_prison') {
+            sfx.playFreeze();
+          }
           triggerHeroCastShowcase(ev.caster);
           spawnVfx({
             kind: ev.vfx,
@@ -465,8 +466,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       };
 
       setPendingImpact(true);
-      // Beat 1: Immediate cast_whoosh
-      soundManager.play('cast_whoosh', 0.9);
+      // Beat 1: Immediate cast_whoosh (ranged/skill uses layered ranged cast fallback)
+      soundManager.play('cast_whoosh', 0.9, () => sfx.playRangedCast());
 
       if (lungeEv) {
         const fromPos = getSlotWorldPosition(lungeEv.attackerOwner, lungeEv.attackerSlot);
@@ -892,6 +893,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         placedCard.type === 'buff' ||
         placedCard.comboEffect?.kind === 'adjacent_def_buff'
       ) {
+        sfx.playBuffApply();
         const nextState = gameStateRef.current;
         const links = getActiveBuffLinks(nextState, 'player').filter(
           (l) => l.fromSlot === slotIndex
@@ -1046,12 +1048,6 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       rollSeed: 0,
       winner: null,
     });
-  };
-
-  const handleToggleMute = () => {
-    const nextMuted = sfx.toggleMute();
-    soundManager.setMuted(nextMuted);
-    setIsMuted(nextMuted);
   };
 
   const opponentLabel = isPvp ? 'คู่ต่อสู้' : 'AI';
@@ -1306,18 +1302,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               <ScrollText className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              title={isMuted ? 'เปิดเสียง SFX' : 'ปิดเสียง SFX'}
-              className="obsidian-panel flex h-7 w-7 sm:h-9 sm:w-9 cursor-pointer items-center justify-center rounded-full text-[#d8c7a3] hover:border-[#f4d27d]"
-            >
-              {isMuted ? (
-                <VolumeX className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-[#f43f5e]" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              )}
-            </button>
+            <AudioControlPopover compact />
 
             {!isPvp && (
               <button

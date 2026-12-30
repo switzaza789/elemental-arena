@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   createInitialGameState,
+  DECK_PRESETS,
+  getPresetForSlot,
   getStandardDeckCardIds,
   MAX_COPIES_PER_CARD,
   validateDeck,
 } from '../index';
+import { CARDS } from '../../data/cards';
 
 describe('validateDeck & custom deck integration', () => {
   it('accepts the standard 30-card deck', () => {
@@ -63,5 +66,58 @@ describe('validateDeck & custom deck integration', () => {
       ...state.players.player.hand.map((c) => c.card.id),
     ];
     expect(allIds.filter((id) => id === 'atk_vanguard_blade').length).toBe(3);
+  });
+
+  it('provides 3 distinct valid 30-card DECK_PRESETS with different archetypes and Mana curves', () => {
+    const presetList = Object.values(DECK_PRESETS);
+    expect(presetList.length).toBe(3);
+    const cardMap = new Map(CARDS.map((c) => [c.id, c]));
+
+    const signatures = new Set<string>();
+    const stats = presetList.map((preset) => {
+      const res = validateDeck(preset.cardIds);
+      expect(res.ok, `${preset.id}: ${res.error ?? ''}`).toBe(true);
+      expect(preset.cardIds.length).toBe(30);
+      signatures.add([...preset.cardIds].sort().join(','));
+
+      let attack = 0;
+      let defense = 0;
+      let buff = 0;
+      let trap = 0;
+      let mana1 = 0;
+      let manaHigh = 0;
+      for (const id of preset.cardIds) {
+        const card = cardMap.get(id)!;
+        if (card.type === 'attack') attack += 1;
+        else if (card.type === 'defense') defense += 1;
+        else if (card.type === 'buff') buff += 1;
+        else if (card.type === 'trap') trap += 1;
+        if (card.manaCost === 1) mana1 += 1;
+        if (card.manaCost >= 4) manaHigh += 1;
+      }
+      return { id: preset.id, attack, defense, buff, trap, mana1, manaHigh };
+    });
+
+    // All 3 presets must have genuinely distinct card lists
+    expect(signatures.size).toBe(3);
+
+    const balanced = stats.find((s) => s.id === 'slot_1')!;
+    const aggro = stats.find((s) => s.id === 'slot_2')!;
+    const control = stats.find((s) => s.id === 'slot_3')!;
+
+    // Aggro: highest attack count & most 1-mana cards
+    expect(aggro.attack).toBeGreaterThan(balanced.attack);
+    expect(aggro.attack).toBeGreaterThan(control.attack);
+    expect(aggro.mana1).toBeGreaterThan(control.mana1);
+
+    // Control: highest defense & trap counts & more high-cost finishers
+    expect(control.defense).toBeGreaterThan(balanced.defense);
+    expect(control.trap).toBeGreaterThan(aggro.trap);
+    expect(control.manaHigh).toBeGreaterThan(aggro.manaHigh);
+
+    // getPresetForSlot resolves each slot to its own preset
+    expect(getPresetForSlot('slot_1').id).toBe('slot_1');
+    expect(getPresetForSlot('slot_2').id).toBe('slot_2');
+    expect(getPresetForSlot('slot_3').id).toBe('slot_3');
   });
 });

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Check, Layers, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { CARDS } from '../../data/cards';
 import {
-  getStandardDeckCardIds,
+  getPresetForSlot,
   MAX_COPIES_PER_CARD,
   validateDeck,
 } from '../../engine';
@@ -79,6 +79,17 @@ export const DeckBuilderModal: React.FC<DeckBuilderModalProps> = ({
     return buckets;
   }, [activeDraft.cardIds]);
 
+  const typeBreakdown = useMemo(() => {
+    const counts = { attack: 0, defense: 0, buff: 0, trap: 0 };
+    for (const id of activeDraft.cardIds) {
+      const card = CARDS.find((c) => c.id === id);
+      if (card) counts[card.type] += 1;
+    }
+    return counts;
+  }, [activeDraft.cardIds]);
+
+  const activePreset = getPresetForSlot(activeDraft.id);
+
   const filteredCards = useMemo(
     () =>
       CARDS.filter((c) => {
@@ -118,10 +129,14 @@ export const DeckBuilderModal: React.FC<DeckBuilderModalProps> = ({
     );
   };
 
-  const handleResetStandard = () => {
-    const std = getStandardDeckCardIds();
+  const handleResetSlotPreset = () => {
+    const preset = getPresetForSlot(activeDraft.id);
     setDraftSlots((prev) =>
-      prev.map((slot) => (slot.id === activeDraft.id ? { ...slot, cardIds: [...std] } : slot))
+      prev.map((slot) =>
+        slot.id === activeDraft.id
+          ? { ...slot, name: preset.name, cardIds: [...preset.cardIds] }
+          : slot
+      )
     );
   };
 
@@ -131,7 +146,7 @@ export const DeckBuilderModal: React.FC<DeckBuilderModalProps> = ({
       activeSlotId: activeDraft.id,
       slots: draftSlots.map((s) => ({
         ...s,
-        cardIds: validateDeck(s.cardIds).ok ? [...s.cardIds] : getStandardDeckCardIds(),
+        cardIds: validateDeck(s.cardIds).ok ? [...s.cardIds] : [...getPresetForSlot(s.id).cardIds],
       })),
     });
     onClose();
@@ -218,6 +233,20 @@ export const DeckBuilderModal: React.FC<DeckBuilderModalProps> = ({
             >
               {totalCount}/{GAME_CONFIG.DECK_SIZE}
             </div>
+          </div>
+        </div>
+
+        {/* Playstyle Description & Live Type Composition Bar */}
+        <div className="flex flex-col gap-1.5 border-b border-[#c89b3c]/20 bg-[#110e16] px-4 py-2 text-xs sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-[#dfd2b6]">{activePreset.styleDescription}</p>
+          <div className="flex flex-wrap items-center gap-2 font-bold tabular-nums text-[11px]">
+            <span className="text-rose-300">⚔️ โจมตี {typeBreakdown.attack}</span>
+            <span className="text-[#4a4134]">|</span>
+            <span className="text-sky-300">🛡️ ป้องกัน {typeBreakdown.defense}</span>
+            <span className="text-[#4a4134]">|</span>
+            <span className="text-amber-300">✨ บัฟ {typeBreakdown.buff}</span>
+            <span className="text-[#4a4134]">|</span>
+            <span className="text-purple-300">🪤 กับดัก {typeBreakdown.trap}</span>
           </div>
         </div>
 
@@ -342,11 +371,11 @@ export const DeckBuilderModal: React.FC<DeckBuilderModalProps> = ({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={handleResetStandard}
+              onClick={handleResetSlotPreset}
               className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#c89b3c]/50 bg-[#1f1912] px-3.5 py-2 text-xs font-bold text-[#e8c674] hover:border-[#f4d27d]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              รีเซ็ตเด็คมาตรฐาน
+              รีเซ็ตเด็คสายนี้
             </button>
             <button
               type="button"

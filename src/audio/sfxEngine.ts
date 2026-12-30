@@ -5,11 +5,21 @@
 class SfxEngine {
   private ctx: AudioContext | null = null;
   private muted: boolean = false;
+  private volume: number = 0.85;
 
   constructor() {
     if (typeof window !== 'undefined') {
       this.muted = window.localStorage.getItem('ea_muted') === '1';
+      const savedVol = Number(window.localStorage.getItem('ea_sfx_vol'));
+      if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
+        this.volume = savedVol;
+      }
     }
+  }
+
+  private jitter(): number {
+    // ±5% pitch variation so repeated SFX never sound robotic
+    return 0.95 + Math.random() * 0.1;
   }
 
   private getContext(): AudioContext | null {
@@ -31,11 +41,26 @@ class SfxEngine {
     return this.muted;
   }
 
-  public toggleMute(): boolean {
-    this.muted = !this.muted;
+  public getVolume(): number {
+    return this.volume;
+  }
+
+  public setVolume(next: number): void {
+    this.volume = Math.max(0, Math.min(1, next));
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem('ea_muted', this.muted ? '1' : '0');
+      window.localStorage.setItem('ea_sfx_vol', String(this.volume));
     }
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('ea_muted', muted ? '1' : '0');
+    }
+  }
+
+  public toggleMute(): boolean {
+    this.setMuted(!this.muted);
     return this.muted;
   }
 
@@ -61,8 +86,9 @@ class SfxEngine {
     filter.type = filterType;
     filter.frequency.setValueAtTime(filterFreq, ctx.currentTime + delay);
 
+    const scaledVol = Math.max(0.001, volume * this.volume);
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, ctx.currentTime + delay);
+    gain.gain.setValueAtTime(scaledVol, ctx.currentTime + delay);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + duration);
 
     noise.connect(filter);
@@ -86,12 +112,14 @@ class SfxEngine {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
+    const j = this.jitter();
+    const scaledVol = Math.max(0.001, volume * this.volume);
     osc.type = type;
-    osc.frequency.setValueAtTime(startFreq, t);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + duration);
+    osc.frequency.setValueAtTime(startFreq * j, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq * j), t + duration);
 
     gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(volume, t + 0.012);
+    gain.gain.linearRampToValueAtTime(scaledVol, t + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
 
     osc.connect(gain);
@@ -271,6 +299,36 @@ class SfxEngine {
     const ctx = this.getContext();
     if (!ctx) return;
     this.playTone(ctx, 'square', 920, 620, 0.045, 0.07);
+  }
+
+  public playCardDraw(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playNoiseBurst(ctx, 0.09, 2600, 'bandpass', 0.12);
+    this.playTone(ctx, 'triangle', 420, 640, 0.08, 0.05);
+  }
+
+  public playRangedCast(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playNoiseBurst(ctx, 0.22, 1800, 'bandpass', 0.18);
+    this.playTone(ctx, 'sawtooth', 260, 740, 0.22, 0.1);
+    this.playTone(ctx, 'sine', 90, 42, 0.18, 0.18, 0.04);
+  }
+
+  public playBuffApply(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(ctx, 'triangle', 523.25, 783.99, 0.22, 0.1);
+    this.playTone(ctx, 'sine', 1046.5, 1318.5, 0.28, 0.07, 0.06);
+  }
+
+  public playFreeze(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playNoiseBurst(ctx, 0.22, 4800, 'highpass', 0.16);
+    this.playTone(ctx, 'sine', 1760, 1180, 0.28, 0.09);
+    this.playTone(ctx, 'triangle', 2637, 1975, 0.24, 0.06, 0.05);
   }
 }
 
