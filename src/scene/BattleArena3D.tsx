@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Html } from '@react-three/drei';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
@@ -293,13 +293,15 @@ function CurvedEnergyBeam({
   to,
   color,
   height = 0.85,
-  radius = 0.045,
+  radius = 0.025,
+  opacity = 0.45,
 }: {
   from: [number, number, number];
   to: [number, number, number];
   color: string;
   height?: number;
   radius?: number;
+  opacity?: number;
 }) {
   const geo = useMemo(() => {
     const p0 = new THREE.Vector3(from[0], from[1] + 0.18, from[2]);
@@ -324,7 +326,7 @@ function CurvedEnergyBeam({
       <meshBasicMaterial
         color={color}
         transparent
-        opacity={0.85}
+        opacity={opacity}
         blending={THREE.AdditiveBlending}
         depthWrite={false}
         toneMapped={false}
@@ -420,6 +422,15 @@ function ArenaContent(props: BattleArena3DProps) {
 
   const { size } = useThree();
   const isPortrait = size.width / Math.max(1, size.height) < 0.92;
+  const [hoveredEnemyTarget, setHoveredEnemyTarget] = useState<
+    { kind: 'hero' } | { kind: 'slot'; slotIndex: SlotIndex } | null
+  >(null);
+
+  useEffect(() => {
+    if (selectedAttackerSlot === null) {
+      setHoveredEnemyTarget(null);
+    }
+  }, [selectedAttackerSlot]);
 
   const slotTextures = useMemo(() => [0, 1, 2, 3, 4].map((i) => createRunicSlotTexture(i)), []);
   const slotGeos = useMemo(() => getSharedSlotGeometries(), []);
@@ -733,6 +744,11 @@ function ArenaContent(props: BattleArena3DProps) {
               }
               onHoverChange={(hovering) => {
                 if (isMobile) return;
+                if (owner === 'ai' && isEnemyTarget) {
+                  setHoveredEnemyTarget(
+                    hovering ? { kind: 'slot', slotIndex: slot.slotIndex } : null
+                  );
+                }
                 if (hovering) {
                   if (owner === 'ai' && boardCard.isFaceDown) return;
                   onHoverBoardCard({
@@ -809,7 +825,21 @@ function ArenaContent(props: BattleArena3DProps) {
           }
           isTargetable={canTargetEnemyHero}
           isMobile={isMobile}
-          onClick={canTargetEnemyHero ? onClickEnemyHero3D : undefined}
+          onHoverChange={(hovering) => {
+            if (!isMobile && canTargetEnemyHero) {
+              setHoveredEnemyTarget(hovering ? { kind: 'hero' } : null);
+            }
+          }}
+          onClick={
+            canTargetEnemyHero
+              ? onClickEnemyHero3D
+              : selectedAttackerSlot !== null
+                ? () =>
+                    onBlockedCardClick?.(
+                      'ต้องกำจัดการ์ดโจมตี/ป้องกันบนสนามศัตรูก่อน จึงจะโจมตีฮีโร่ได้'
+                    )
+                : undefined
+          }
         />
         <ContactShadows
           frames={1}
@@ -915,38 +945,41 @@ function ArenaContent(props: BattleArena3DProps) {
       {renderRow('ai')}
       {renderRow('player')}
 
-      {/* 3D Curved Buff Link Beams connecting buff sources to buffed ally cards */}
-      {activeBuffLinks.map((link, idx) => (
-        <CurvedEnergyBeam
-          key={`${link.owner}_${link.fromSlot}_${link.toSlot}_${idx}`}
-          from={getSlotWorldPosition(link.owner, link.fromSlot)}
-          to={getSlotWorldPosition(link.owner, link.toSlot)}
-          color={link.kind === 'atk' ? '#fbbf24' : '#38bdf8'}
-          height={0.85}
-          radius={0.045}
-        />
-      ))}
+      {/* 3D Curved Buff Link Beams (hidden during attack targeting; thin & translucent) */}
+      {selectedAttackerSlot === null &&
+        activeBuffLinks.map((link, idx) => (
+          <CurvedEnergyBeam
+            key={`${link.owner}_${link.fromSlot}_${link.toSlot}_${idx}`}
+            from={getSlotWorldPosition(link.owner, link.fromSlot)}
+            to={getSlotWorldPosition(link.owner, link.toSlot)}
+            color={link.kind === 'atk' ? '#fbbf24' : '#38bdf8'}
+            height={0.72}
+            radius={0.025}
+            opacity={0.45}
+          />
+        ))}
 
-      {/* 3D Aiming Arc from selected attacker toward enemy target(s) */}
+      {/* Single 3D Aiming Arc ONLY toward the currently hovered valid enemy target (never all at once!) */}
       {selectedAttackerSlot !== null &&
-        (validEnemyTargetSlots.length > 0 ? (
-          validEnemyTargetSlots.map((targetSlot) => (
-            <CurvedEnergyBeam
-              key={`aim_${selectedAttackerSlot}_${targetSlot}`}
-              from={getSlotWorldPosition('player', selectedAttackerSlot)}
-              to={getSlotWorldPosition('ai', targetSlot)}
-              color="#fb7185"
-              height={1.1}
-              radius={0.036}
-            />
-          ))
-        ) : canTargetEnemyHero ? (
+        hoveredEnemyTarget &&
+        (hoveredEnemyTarget.kind === 'slot' &&
+        validEnemyTargetSlots.includes(hoveredEnemyTarget.slotIndex) ? (
+          <CurvedEnergyBeam
+            from={getSlotWorldPosition('player', selectedAttackerSlot)}
+            to={getSlotWorldPosition('ai', hoveredEnemyTarget.slotIndex)}
+            color="#fb7185"
+            height={1.05}
+            radius={0.032}
+            opacity={0.82}
+          />
+        ) : hoveredEnemyTarget.kind === 'hero' && canTargetEnemyHero ? (
           <CurvedEnergyBeam
             from={getSlotWorldPosition('player', selectedAttackerSlot)}
             to={[aiHeroPos[0], aiHeroPos[1] + 0.85, aiHeroPos[2]]}
             color="#f43f5e"
-            height={1.35}
-            radius={0.04}
+            height={1.3}
+            radius={0.035}
+            opacity={0.85}
           />
         ) : null)}
     </group>

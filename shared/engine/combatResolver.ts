@@ -509,7 +509,7 @@ export function getValidAttackTargets(
     .filter((slot) => slot.card !== null && slot.card.card.type === 'defense')
     .map((slot) => slot.slotIndex);
 
-  // Guard Rule: must destroy all Defense cards before hitting hero or other cards
+  // Priority 1 (Guard Rule): must destroy all Defense cards first
   if (defenseSlots.length > 0) {
     return {
       canAttackHero: false,
@@ -517,12 +517,17 @@ export function getValidAttackTargets(
     };
   }
 
+  const hasEnemyAttackUnit = defenderBoard.some(
+    (slot) => slot.card !== null && !slot.card.isFaceDown && slot.card.card.type === 'attack'
+  );
+
   const nonTrapSlots = defenderBoard
     .filter((slot) => slot.card !== null && !slot.card.isFaceDown)
     .map((slot) => slot.slotIndex);
 
+  // Priority 2 (Yu-Gi-Oh! Frontline Rule): cannot hit hero directly while enemy has Attack units on board
   return {
-    canAttackHero: true,
+    canAttackHero: !hasEnemyAttackUnit,
     targetSlots: nonTrapSlots,
   };
 }
@@ -845,7 +850,7 @@ export function resolveAttack(
       state: prevState,
       events: [],
       ok: false,
-      error: 'กฎ Guard Rule: ต้องทำลายการ์ดป้องกันฝ่ายตรงข้ามทั้งหมดก่อนจึงจะตีฮีโร่ได้',
+      error: 'ต้องกำจัดการ์ดโจมตี/ป้องกันบนสนามศัตรูก่อน จึงจะโจมตีฮีโร่ได้',
     };
   }
   if (target.kind === 'slot' && !validTargets.targetSlots.includes(target.slotIndex)) {

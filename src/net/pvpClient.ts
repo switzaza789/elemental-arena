@@ -232,6 +232,12 @@ export class PvpClient {
     }
   }
 
+  sendTimeoutCheck(): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: 'TIMEOUT_CHECK' }));
+    }
+  }
+
   async reconnect(roomCode: string, sessionToken: string): Promise<void> {
     this.roomCode = roomCode;
     this.sessionToken = sessionToken;

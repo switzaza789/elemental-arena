@@ -10,6 +10,7 @@ export type ClientPvpMessage =
   | { type: 'RECONNECT'; roomCode: string; sessionToken: string }
   | { type: 'ACTION'; action: GameAction }
   | { type: 'REQUEST_REMATCH' }
+  | { type: 'TIMEOUT_CHECK' }
   | { type: 'PING' };
 
 export type ServerPvpMessage =

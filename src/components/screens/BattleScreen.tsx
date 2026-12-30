@@ -179,6 +179,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   const [attackedSlotsThisTurn, setAttackedSlotsThisTurn] = useState<SlotIndex[]>([]);
   const [recentBuffLinks, setRecentBuffLinks] = useState<ActiveBuffLink[]>([]);
   const prevTurnKeyRef = useRef<string>('');
+  const timeoutFiredTurnKeyRef = useRef<string>('');
+  const lastTimeoutCheckMsRef = useRef<number>(0);
   const lastTickSecRef = useRef<number>(-1);
   const turnBannerTimerRef = useRef<number | null>(null);
   const buffLinkTimerRef = useRef<number | null>(null);
@@ -632,9 +634,10 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     }
   }, [isDiceActive, gameState.phase, gameState.turnNumber, gameState.activePlayer, isPvp]);
 
-  // 90s Turn Timer + <=10s audible tick warning (respects mute)
+  // 90s Turn Timer + <=10s audible tick + auto-end turn at 0:00 (AI & PvP TIMEOUT_CHECK)
   useEffect(() => {
     if (isDiceActive || gameState.phase !== 'playing' || !pvpTurnDeadlineMs) return;
+    const turnKey = `${gameState.turnNumber}:${gameState.activePlayer}`;
     const tick = () => {
       const left = Math.max(0, Math.ceil((pvpTurnDeadlineMs - Date.now()) / 1000));
       setPvpSecondsLeft(left);
@@ -649,11 +652,50 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       } else if (left > 10) {
         lastTickSecRef.current = -1;
       }
+
+      if (left === 0) {
+        if (!isPvp && gameState.activePlayer === 'player') {
+          if (timeoutFiredTurnKeyRef.current !== turnKey) {
+            timeoutFiredTurnKeyRef.current = turnKey;
+            clearSelection();
+            sfx.playEndTurn();
+            flashError('หมดเวลาเทิร์น — สลับฝั่งอัตโนมัติ');
+            const res = dispatchAction(gameStateRef.current, 'player', { type: 'END_TURN' });
+            if (res.ok) {
+              commitWithTwoBeatSync(gameStateRef.current, res.state, res.events);
+            }
+          }
+        } else if (isPvp && pvpSession) {
+          const now = Date.now();
+          if (timeoutFiredTurnKeyRef.current !== turnKey) {
+            timeoutFiredTurnKeyRef.current = turnKey;
+            clearSelection();
+            flashError('หมดเวลาเทิร์น — สลับฝั่งอัตโนมัติ');
+            pvpSession.client.sendTimeoutCheck();
+            lastTimeoutCheckMsRef.current = now;
+          } else if (now - lastTimeoutCheckMsRef.current >= 2000) {
+            // Re-ping server if clock is still at 0:00 so it never stalls
+            pvpSession.client.sendTimeoutCheck();
+            lastTimeoutCheckMsRef.current = now;
+          }
+        }
+      }
     };
     tick();
     const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
-  }, [isDiceActive, gameState.phase, gameState.activePlayer, pvpTurnDeadlineMs]);
+  }, [
+    isDiceActive,
+    isPvp,
+    pvpSession,
+    gameState.phase,
+    gameState.turnNumber,
+    gameState.activePlayer,
+    pvpTurnDeadlineMs,
+    clearSelection,
+    flashError,
+    commitWithTwoBeatSync,
+  ]);
 
   // Paced AI turn runner (disabled in PvP mode)
   useEffect(() => {
@@ -857,7 +899,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         if (links.length > 0) {
           setRecentBuffLinks(links);
           if (buffLinkTimerRef.current) window.clearTimeout(buffLinkTimerRef.current);
-          buffLinkTimerRef.current = window.setTimeout(() => setRecentBuffLinks([]), 2200);
+          buffLinkTimerRef.current = window.setTimeout(() => setRecentBuffLinks([]), 1500);
           for (const link of links) {
             uiSeq += 1;
             const fid = `buff_flt_${uiSeq}`;
@@ -1036,7 +1078,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       return {
         text: aiHasGuard
           ? 'ศัตรูมีการ์ดป้องกัน (GUARD) — ต้องตีเกราะให้แตกก่อนถึงจะตีฮีโร่ได้'
-          : `คลิกเป้าหมายสีแดงบนสนาม (การ์ดหรือฮีโร่ 3D ของ${opponentLabel}) เพื่อโจมตี`,
+          : !canTargetEnemyHero
+            ? 'ต้องกำจัดการ์ดโจมตีบนสนามศัตรูก่อน จึงจะโจมตีฮีโร่โดยตรงได้'
+            : `คลิกเป้าหมายสีแดงบนสนาม (การ์ดหรือฮีโร่ของ${opponentLabel}) เพื่อโจมตี`,
         isError: false,
       };
     }
@@ -1092,6 +1136,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     player.mana,
     selectedAttackerSlot,
     aiHasGuard,
+    canTargetEnemyHero,
     selectedHandInst,
     opponentLabel,
   ]);
@@ -1121,8 +1166,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
     };
   }, [pinnedBoardInfo, hoveredBoardInfo, gameState]);
 
-  // Active 3D Buff Link Beams: show when a buff card was just played OR when hovering/pinning/tapping a buff or buffed card
+  // Active 3D Buff Link Beams: hidden while targeting an attack/skill; otherwise shown on 1.5s play flash or inspect/hover
   const visibleBuffLinks = useMemo(() => {
+    if (selectedAttackerSlot !== null || skillTargeting) return [];
     const focus = pinnedBoardInfo ?? hoveredBoardInfo ?? mobileBoardCardInfo;
     if (!focus) return recentBuffLinks;
     const allForOwner = getActiveBuffLinks(gameState, focus.owner);
@@ -1130,7 +1176,15 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
       (l) => l.fromSlot === focus.slotIndex || l.toSlot === focus.slotIndex
     );
     return matched.length > 0 ? matched : recentBuffLinks;
-  }, [gameState, pinnedBoardInfo, hoveredBoardInfo, mobileBoardCardInfo, recentBuffLinks]);
+  }, [
+    selectedAttackerSlot,
+    skillTargeting,
+    gameState,
+    pinnedBoardInfo,
+    hoveredBoardInfo,
+    mobileBoardCardInfo,
+    recentBuffLinks,
+  ]);
 
   // Dynamic 1-line Action Guide above HandDock
   const handActionGuide = useMemo(() => {

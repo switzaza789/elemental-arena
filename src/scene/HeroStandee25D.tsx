@@ -94,6 +94,7 @@ export interface HeroStandee25DProps {
   isMobile?: boolean;
   showBattleAura?: boolean;
   onClick?: () => void;
+  onHoverChange?: (hovering: boolean) => void;
 }
 
 function HeroStandee25DInner({
@@ -111,6 +112,7 @@ function HeroStandee25DInner({
   isMobile = false,
   showBattleAura = false,
   onClick,
+  onHoverChange,
 }: HeroStandee25DProps) {
   const tex = useTexture(`/heroes/${heroId}.webp`);
   const contactShadowTex = useMemo(() => getSoftContactShadowTexture(), []);
@@ -319,11 +321,13 @@ function HeroStandee25DInner({
           material={material}
           onClick={handleClick}
           onPointerOver={() => {
+            onHoverChange?.(true);
             if (onClick) {
               document.body.style.cursor = isTargetable ? 'crosshair' : 'pointer';
             }
           }}
           onPointerOut={() => {
+            onHoverChange?.(false);
             if (onClick) {
               document.body.style.cursor = 'auto';
             }

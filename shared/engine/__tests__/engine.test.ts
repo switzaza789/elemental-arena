@@ -76,6 +76,52 @@ describe('Elemental Arena Pure Game Engine', () => {
     expect(getEffectiveDefense(hitDef.state, 'ai', 1)).toBe(425); // 850 - 425
   });
 
+  it('enforces Yu-Gi-Oh! Hero Protection: Attack unit without Guard blocks hero direct attack, empty/buff-only allows hero attack', () => {
+    let state = createInitialGameState('ignis', 'marina', makeSeededRng(21));
+    state.players.player.mana = 10;
+    state.players.ai.mana = 10;
+
+    // Player deploys attacker on slot 0
+    const pAtk = injectCardToHand(state, 'player', 'atk_vanguard_blade');
+    state = playCard(state, 'player', pAtk, 0).state;
+
+    // AI deploys Attack card (slot 1) and Buff card (slot 2) — NO Defense/Guard
+    state = endTurn(state).state;
+    const aiAtk = injectCardToHand(state, 'ai', 'atk_vanguard_blade');
+    const aiBuff = injectCardToHand(state, 'ai', 'buff_adjacent_altar');
+    state = playCard(state, 'ai', aiAtk, 1).state;
+    state = playCard(state, 'ai', aiBuff, 2).state;
+
+    // Case B: AI has Attack card (no Guard) -> player can target cards [1, 2] but CANNOT hit hero
+    state = endTurn(state).state;
+    const targetsWithAtk = getValidAttackTargets(state, 'player');
+    expect(targetsWithAtk.canAttackHero).toBe(false);
+    expect(targetsWithAtk.targetSlots).toEqual([1, 2]);
+    const blockedHero = resolveAttack(state, 'player', 0, { kind: 'hero' });
+    expect(blockedHero.ok).toBe(false);
+    expect(blockedHero.error).toContain('ต้องกำจัดการ์ดโจมตี/ป้องกัน');
+
+    // Case C: Destroy AI Attack card -> only Buff card remains -> player CAN hit hero directly!
+    const destroyAtk = resolveAttack(state, 'player', 0, { kind: 'slot', slotIndex: 1 });
+    expect(destroyAtk.ok).toBe(true);
+    state = destroyAtk.state;
+    expect(state.players.ai.board[1].card).toBeNull();
+    expect(state.players.ai.board[2].card).not.toBeNull();
+
+    const targetsBuffOnly = getValidAttackTargets(state, 'player');
+    expect(targetsBuffOnly.canAttackHero).toBe(true);
+    expect(targetsBuffOnly.targetSlots).toEqual([2]);
+
+    // Ready attacker for next turn & verify direct hero hit succeeds
+    const pAtk2 = injectCardToHand(state, 'player', 'atk_vanguard_blade');
+    state = playCard(state, 'player', pAtk2, 4).state;
+    state = endTurn(state).state;
+    state = endTurn(state).state;
+    const directHit = resolveAttack(state, 'player', 4, { kind: 'hero' });
+    expect(directHit.ok).toBe(true);
+    expect(directHit.state.players.ai.hp).toBeLessThan(3000);
+  });
+
   it('computes Positional Combos (Centerline Spear x2 + Adjacent Altar +250)', () => {
     let state = createInitialGameState('terra', 'ignis', makeSeededRng(3));
     state.players.player.mana = 10;
@@ -153,7 +199,7 @@ describe('Elemental Arena Pure Game Engine', () => {
     state = endTurn(state).state;
 
     const aiHpBefore = state.players.ai.hp;
-    const atkRes = resolveAttack(state, 'ai', 0, { kind: 'hero' });
+    const atkRes = resolveAttack(state, 'ai', 0, { kind: 'slot', slotIndex: 2 });
     expect(atkRes.ok).toBe(true);
     expect(atkRes.state.players.player.board[4].card).toBeNull(); // Trap consumed
     expect(atkRes.state.players.ai.hp).toBe(aiHpBefore - 400); // 150 Mirage + 250 Umbra passive

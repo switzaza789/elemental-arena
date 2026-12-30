@@ -155,5 +155,25 @@ describe('PvpRoomManager', () => {
     if (postPlaySync?.type === 'STATE_SYNC') {
       expect(postPlaySync.state.players.player.board[2].card?.card.id).toBe(playable!.card.id);
     }
+
+    // Simulate turn timer reaching 0:00 -> TIMEOUT_CHECK forces turn swap and broadcasts STATE_SYNC to both seats
+    const roomsWithDeadline = (
+      manager as unknown as { rooms: Map<string, { turnDeadlineMs: number }> }
+    ).rooms;
+    const activeRoom = roomsWithDeadline.get(created.roomCode)!;
+    const prevActive = rematchSync1.state.activePlayer;
+    activeRoom.turnDeadlineMs = Date.now() - 1000;
+
+    s1.sent = [];
+    s2.sent = [];
+    manager.handleMessage(s1 as unknown as WebSocket, JSON.stringify({ type: 'TIMEOUT_CHECK' }));
+    const timeoutSync1 = s1.sent.find((m) => m.type === 'STATE_SYNC');
+    const timeoutSync2 = s2.sent.find((m) => m.type === 'STATE_SYNC');
+    expect(timeoutSync1?.type).toBe('STATE_SYNC');
+    expect(timeoutSync2?.type).toBe('STATE_SYNC');
+    if (timeoutSync1?.type === 'STATE_SYNC') {
+      expect(timeoutSync1.state.activePlayer).not.toBe(prevActive);
+      expect(timeoutSync1.turnDeadlineMs).toBeGreaterThan(Date.now() + 80_000);
+    }
   });
 });

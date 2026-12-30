@@ -365,6 +365,22 @@ export class PvpRoomManager {
       return;
     }
 
+    if (msg.type === 'TIMEOUT_CHECK') {
+      const meta = this.socketMeta.get(ws);
+      if (!meta) return;
+      const room = this.rooms.get(meta.roomCode);
+      if (!room || !room.state || room.state.phase !== 'playing') return;
+      if (room.turnDeadlineMs > 0 && Date.now() >= room.turnDeadlineMs) {
+        const res = dispatchAction(room.state, room.state.activePlayer, { type: 'END_TURN' });
+        if (res.ok) {
+          room.state = res.state;
+          this.scheduleTurnTimer(room);
+          this.broadcastState(room, res.events);
+        }
+      }
+      return;
+    }
+
     if (msg.type === 'ACTION') {
       const meta = this.socketMeta.get(ws);
       if (!meta) {

@@ -231,11 +231,12 @@ export const GuideCodexModal: React.FC<GuideCodexModalProps> = ({ open, onClose 
 
                   <div className="rounded-xl border border-[#60a5fa]/30 bg-[#0f172a]/85 p-3.5">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-[#93c5fd]">
-                      <Shield className="h-4 w-4" /> กฎการ์ดป้องกัน (GUARD)
+                      <Shield className="h-4 w-4" /> กฎการป้องกันฮีโร่ &amp; GUARD
                     </div>
                     <p className="mt-1.5 text-xs leading-relaxed text-[#dbeafe]">
-                      เมื่ออีกฝั่งมีการ์ดป้องกันสีฟ้าบนสนาม บังคับให้ศัตรูต้องตีการ์ดป้องกันให้แตกก่อนทั้งหมด
-                      จึงจะโจมตีเข้าฮีโร่โดยตรงได้
+                      1) หากศัตรูมี<strong className="text-sky-300">การ์ดป้องกัน (GUARD)</strong> ต้องตีให้แตกก่อนทั้งหมด •
+                      2) หากยังมี<strong className="text-rose-300">การ์ดโจมตี</strong>ยืนบนสนาม ต้องกำจัดให้หมดก่อนจึงจะตีเข้าฮีโร่โดยตรงได้
+                      (ยกเว้นสกิลฮีโร่และเวททันทีที่ยิงตรงได้ตามคำอธิบาย)
                     </p>
                   </div>
 
