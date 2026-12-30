@@ -3,7 +3,7 @@ import type { ClientPvpMessage, ServerPvpMessage } from '../../shared/protocol/p
 import type { HeroId } from '../types/game';
 
 export type PvpListener = (msg: ServerPvpMessage) => void;
-export type PvpConnectionStatus = 'connecting' | 'waking' | 'connected';
+export type PvpConnectionStatus = 'connecting' | 'waking' | 'connected' | 'reconnecting';
 export type PvpStatusListener = (status: PvpConnectionStatus) => void;
 
 const SESSION_STORAGE_KEY = 'elemental_arena_pvp_session';
@@ -73,6 +73,17 @@ export class PvpClient {
 
   setStatusListener(listener: PvpStatusListener | null): void {
     this.statusListener = listener;
+  }
+
+  isConnected(): boolean {
+    return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
+  }
+
+  getSession(): SavedPvpSession | null {
+    if (this.roomCode && this.sessionToken) {
+      return { roomCode: this.roomCode, sessionToken: this.sessionToken };
+    }
+    return null;
   }
 
   subscribe(listener: PvpListener): () => void {
@@ -150,6 +161,7 @@ export class PvpClient {
         if (!this.closedManually && this.roomCode && this.sessionToken) {
           const code = this.roomCode;
           const token = this.sessionToken;
+          this.statusListener?.('reconnecting');
           window.setTimeout(() => {
             if (!this.closedManually) {
               void this.reconnect(code, token).catch(() => undefined);

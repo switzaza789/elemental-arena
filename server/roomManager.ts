@@ -216,7 +216,7 @@ export class PvpRoomManager {
     }
 
     if (msg.type === 'JOIN_ROOM') {
-      const code = msg.roomCode.trim();
+      const code = msg.roomCode.trim().toUpperCase();
       const room = this.rooms.get(code);
       if (!room) {
         sendMsg(ws, { type: 'ERROR', message: `ไม่พบห้องหมายเลข ${code}` });
@@ -252,7 +252,7 @@ export class PvpRoomManager {
     }
 
     if (msg.type === 'RECONNECT') {
-      const room = this.rooms.get(msg.roomCode.trim());
+      const room = this.rooms.get(msg.roomCode.trim().toUpperCase());
       if (!room) {
         sendMsg(ws, { type: 'ERROR', message: 'ห้องหมดอายุแล้ว' });
         return;
@@ -326,9 +326,17 @@ export class PvpRoomManager {
     const oppSeat = getOpponentId(meta.seat);
     const oppSlot = room.seats[oppSeat];
 
-    // If match hasn't started yet, delete waiting room immediately
+    // Keep waiting room alive briefly (60s) so mobile hosts switching to LINE/Messenger to share can return
     if (!room.state) {
-      this.rooms.delete(room.code);
+      const WAITING_ROOM_GRACE_MS = 60_000;
+      slot.reconnectDeadlineMs = Date.now() + WAITING_ROOM_GRACE_MS;
+      slot.disconnectTimer = setTimeout(() => {
+        slot.disconnectTimer = null;
+        slot.reconnectDeadlineMs = null;
+        if (!room.state && !slot.ws) {
+          this.rooms.delete(room.code);
+        }
+      }, WAITING_ROOM_GRACE_MS);
       return;
     }
 

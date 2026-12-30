@@ -1,8 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { HelpCircle, Shield, Sparkles, Swords, Users, Volume2, VolumeX, Zap } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  HelpCircle,
+  RefreshCw,
+  Share2,
+  Shield,
+  Sparkles,
+  Swords,
+  Users,
+  Volume2,
+  VolumeX,
+  X,
+  Zap,
+} from 'lucide-react';
 import { GuideCodexModal } from '../ui/GuideCodexModal';
 import { sfx } from '../../audio/sfxEngine';
 import { soundManager } from '../../utils/soundManager';
+import {
+  buildInviteUrl,
+  copyTextWithFallback,
+  formatPvpErrorThai,
+  parseRoomCodeInput,
+  readRoomCodeFromSearch,
+} from '../../utils/pvpInvite';
 import { PvpClient } from '../../net/pvpClient';
 import type { PvpMatchSession } from './BattleScreen';
 import { DEFAULT_HERO_EQUIPMENT, type HeroEquipmentSelection } from '../../data/equipment';
@@ -32,22 +53,28 @@ const HERO_HOLO_PRESET: Record<HeroId, HoloPreset> = {
 export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame, onStartPvp }) => {
   const [selectedHeroId, setSelectedHeroId] = useState<HeroId>('ignis');
   const [aiHeroChoice, setAiHeroChoice] = useState<HeroId | 'random'>('random');
+  const [invitedRoomCode, setInvitedRoomCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return readRoomCodeFromSearch(window.location.search);
+  });
   const [playMode, setPlayMode] = useState<'ai' | 'pvp'>(() => {
     if (typeof window === 'undefined') return 'ai';
-    const room = new URLSearchParams(window.location.search).get('room')?.trim() ?? '';
-    return /^\d{4}$/.test(room) ? 'pvp' : 'ai';
+    return readRoomCodeFromSearch(window.location.search) ? 'pvp' : 'ai';
   });
   const [roomCodeInput, setRoomCodeInput] = useState(() => {
     if (typeof window === 'undefined') return '';
-    const room = new URLSearchParams(window.location.search).get('room')?.trim() ?? '';
-    return /^\d{4}$/.test(room) ? room : '';
+    return readRoomCodeFromSearch(window.location.search) ?? '';
   });
   const [waitingRoomCode, setWaitingRoomCode] = useState<string | null>(null);
+  const [waitingReconnecting, setWaitingReconnecting] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [pvpError, setPvpError] = useState<string | null>(null);
+  const [lastPvpAction, setLastPvpAction] = useState<'create' | 'join'>('create');
   const [pvpBusy, setPvpBusy] = useState(false);
   const pvpClientRef = useRef<PvpClient | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const equipmentRef = useRef<HeroEquipmentSelection>(DEFAULT_HERO_EQUIPMENT.ignis);
+  const canWebShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const [tapPulse, setTapPulse] = useState(true);
   const [showGuide, setShowGuide] = useState(false);
   const [isMuted, setIsMuted] = useState<boolean>(() => sfx.isMuted());
@@ -68,6 +95,9 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
 
   useEffect(() => {
     return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
       // Do not close client if handed off to BattleScreen; only close if still waiting in lobby
       if (waitingRoomCode && pvpClientRef.current) {
         pvpClientRef.current.close();
@@ -76,48 +106,127 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
     };
   }, [waitingRoomCode]);
 
+  // Recover waiting-room WebSocket if host switches to LINE/Messenger to share and returns
+  useEffect(() => {
+    if (!waitingRoomCode || typeof document === 'undefined') return;
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      const client = pvpClientRef.current;
+      if (!client || client.isConnected()) return;
+      const session = client.getSession();
+      if (!session) return;
+      setWaitingReconnecting(true);
+      client.reconnect(session.roomCode, session.sessionToken).catch((err: unknown) => {
+        setWaitingReconnecting(false);
+        setWaitingRoomCode(null);
+        setPvpError(
+          formatPvpErrorThai(err instanceof Error ? err.message : 'ห้องหมดอายุแล้ว')
+        );
+      });
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [waitingRoomCode]);
+
+  const clearRoomQueryParam = () => {
+    if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  };
+
+  const getInviteUrl = (code: string): string => {
+    if (typeof window === 'undefined') return '';
+    return buildInviteUrl(window.location.origin, code);
+  };
+
   const handleCopyInviteLink = () => {
-    if (!waitingRoomCode || typeof window === 'undefined') return;
-    const url = `${window.location.origin}${window.location.pathname}?room=${waitingRoomCode}`;
-    void navigator.clipboard?.writeText(url).then(() => {
+    if (!waitingRoomCode) return;
+    const url = getInviteUrl(waitingRoomCode);
+    void copyTextWithFallback(url).then((ok) => {
+      if (!ok) return;
       setCopiedInvite(true);
-      window.setTimeout(() => setCopiedInvite(false), 2000);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedInvite(false), 2000);
     });
+  };
+
+  const handleShareInviteLink = () => {
+    if (!waitingRoomCode) return;
+    const url = getInviteUrl(waitingRoomCode);
+    if (canWebShare) {
+      navigator
+        .share({
+          title: 'Elemental Arena 1v1',
+          text: 'มาดวลการ์ดกัน! กดลิงก์นี้เข้าห้องได้เลย',
+          url,
+        })
+        .catch((err: unknown) => {
+          if (err instanceof Error && err.name === 'AbortError') return;
+          handleCopyInviteLink();
+        });
+    } else {
+      handleCopyInviteLink();
+    }
+  };
+
+  const handleDismissInvite = () => {
+    setInvitedRoomCode(null);
+    setRoomCodeInput('');
+    setPvpError(null);
+    clearRoomQueryParam();
   };
 
   const cancelPvpWaiting = () => {
     pvpClientRef.current?.close();
     pvpClientRef.current = null;
     setWaitingRoomCode(null);
+    setWaitingReconnecting(false);
     setCopiedInvite(false);
     setPvpBusy(false);
     setPvpError(null);
   };
 
-  const startPvpClient = (action: 'create' | 'join') => {
+  const startPvpClient = (action: 'create' | 'join', overrideCode?: string) => {
     if (!onStartPvp) return;
+    const targetCode = parseRoomCodeInput(overrideCode ?? roomCodeInput);
+    if (action === 'join' && targetCode.length < 4) {
+      setPvpError('กรุณากรอกรหัสห้องให้ครบอย่างน้อย 4 ตัวอักษร');
+      return;
+    }
+    setLastPvpAction(action);
     setPvpError(null);
     setPvpBusy(true);
+    setWaitingReconnecting(false);
     pvpClientRef.current?.close();
     const client = new PvpClient();
     pvpClientRef.current = client;
 
+    client.setStatusListener((status) => {
+      if (status === 'reconnecting') {
+        setWaitingReconnecting(true);
+      } else if (status === 'connected') {
+        setWaitingReconnecting(false);
+      }
+    });
+
     client.subscribe((msg) => {
       if (msg.type === 'ROOM_CREATED') {
         setWaitingRoomCode(msg.roomCode);
+        setWaitingReconnecting(false);
         setPvpBusy(false);
       } else if (msg.type === 'ERROR') {
-        setPvpError(msg.message);
+        setPvpError(formatPvpErrorThai(msg.message));
         setPvpBusy(false);
+        setWaitingReconnecting(false);
         setWaitingRoomCode(null);
       } else if (msg.type === 'STATE_SYNC') {
         const handedClient = pvpClientRef.current;
         pvpClientRef.current = null;
         setWaitingRoomCode(null);
+        setWaitingReconnecting(false);
+        setInvitedRoomCode(null);
         setPvpBusy(false);
-        if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
-          window.history.replaceState(null, '', window.location.pathname);
-        }
+        clearRoomQueryParam();
         if (handedClient) {
           onStartPvp(
             {
@@ -136,11 +245,14 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
     const promise =
       action === 'create'
         ? client.createRoom(selectedHeroId)
-        : client.joinRoom(roomCodeInput.trim(), selectedHeroId);
+        : client.joinRoom(targetCode, selectedHeroId);
 
     promise.catch((err: unknown) => {
-      setPvpError(err instanceof Error ? err.message : 'เชื่อมต่อเซิร์ฟเวอร์ PvP ไม่สำเร็จ');
+      setPvpError(
+        formatPvpErrorThai(err instanceof Error ? err.message : 'เชื่อมต่อเซิร์ฟเวอร์ PvP ไม่สำเร็จ')
+      );
       setPvpBusy(false);
+      setWaitingReconnecting(false);
       client.close();
       pvpClientRef.current = null;
     });
@@ -227,8 +339,28 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
           )}
         </div>
 
-        {/* Right Carved Obsidian Hero Info, Holo Portrait Badge & Modular Equipment Tablet */}
+        {/* Right Carved Obsidian Hero Info, Holo Portrait Badge & Battle Controls */}
         <section className="obsidian-panel pointer-events-auto rounded-2xl p-4 sm:p-5 space-y-4">
+          {invitedRoomCode && !waitingRoomCode && (
+            <div className="flex items-start justify-between gap-2 rounded-xl border border-[#38bdf8]/75 bg-[#0b2a40]/90 px-3 py-2.5 text-xs text-[#e0f2fe] shadow-[0_0_20px_rgba(56,189,248,0.2)]">
+              <div className="leading-snug">
+                <span className="font-extrabold text-[#7dd3fc]">
+                  ได้รับคำเชิญเข้าห้อง {invitedRoomCode}
+                </span>
+                <span className="text-[#e0f2fe]"> — เลือกฮีโร่แล้วกดเข้าร่วมดวล!</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleDismissInvite}
+                aria-label="ยกเลิกคำเชิญ"
+                title="ยกเลิกคำเชิญ"
+                className="shrink-0 cursor-pointer rounded-md p-1 text-[#93c5fd] hover:bg-[#133b59] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Header with Mini HoloCard Portrait (Approved Spot #1) */}
           <div className="flex items-center gap-3.5 border-b border-[#c89b3c]/25 pb-3.5">
             <HoloCard
@@ -380,68 +512,146 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
                 </button>
               </>
             ) : waitingRoomCode ? (
-              <div className="rounded-xl border border-[#38bdf8]/60 bg-[#0b2030]/90 p-3 text-center">
-                <div className="text-xs text-[#93c5fd]">ส่งรหัสห้อง 4 หลักนี้ให้เพื่อน</div>
-                <div className="font-display mt-1 text-3xl font-black tracking-[0.25em] text-[#f5dc95]">
+              <div className="rounded-xl border border-[#38bdf8]/60 bg-[#0b2030]/90 p-3.5 text-center space-y-2.5">
+                <div className="text-xs font-semibold text-[#93c5fd]">
+                  ส่งลิงก์หรือรหัสห้องนี้ให้เพื่อนเพื่อเข้าดวลทันที
+                </div>
+                <div className="font-display text-4xl font-black tracking-[0.25em] text-[#f5dc95]">
                   {waitingRoomCode}
                 </div>
-                <div className="mt-1 text-[11px] text-[#cbd5e1]">กำลังรอผู้เล่นคนที่ 2 เข้าร่วม...</div>
-                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+                <div className="text-xs font-medium text-[#cbd5e1]">
+                  {waitingReconnecting
+                    ? 'กำลังเชื่อมต่อห้องเดิมใหม่...'
+                    : 'กำลังรอคู่ต่อสู้เข้าห้อง...'}
+                </div>
+                <div className="truncate rounded-lg border border-[#38bdf8]/30 bg-[#071520] px-2.5 py-1.5 font-mono text-[11px] text-[#7dd3fc]">
+                  {getInviteUrl(waitingRoomCode)}
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  {canWebShare && (
+                    <button
+                      type="button"
+                      onClick={handleShareInviteLink}
+                      className="brass-button font-serif-th inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-extrabold"
+                    >
+                      <Share2 className="h-4 w-4 shrink-0" />
+                      แชร์ให้เพื่อน
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleCopyInviteLink}
-                    className="cursor-pointer rounded-lg border border-[#38bdf8]/70 bg-[#0c3048] px-3 py-1 text-xs font-bold text-[#e0f2fe] hover:bg-[#0e4060]"
+                    className={`inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-bold transition-colors ${
+                      copiedInvite
+                        ? 'border-emerald-400/80 bg-emerald-950/90 text-emerald-200'
+                        : 'border-[#38bdf8]/70 bg-[#0c3048] text-[#e0f2fe] hover:bg-[#0e4060]'
+                    }`}
                   >
-                    {copiedInvite ? 'คัดลอกลิงก์แล้ว!' : 'คัดลอกลิงก์เชิญเพื่อน'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={cancelPvpWaiting}
-                    className="cursor-pointer rounded-lg border border-rose-500/60 bg-[#2d1016] px-3 py-1 text-xs font-bold text-rose-200 hover:bg-rose-700 hover:text-white"
-                  >
-                    ยกเลิกห้อง
+                    {copiedInvite ? (
+                      <>
+                        <Check className="h-4 w-4 shrink-0" />
+                        คัดลอกลิงก์แล้ว ✓
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-4 w-4 shrink-0" />
+                        คัดลอกลิงก์
+                      </>
+                    )}
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={cancelPvpWaiting}
+                  className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-xl border border-rose-500/60 bg-[#2d1016] px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-700 hover:text-white"
+                >
+                  ยกเลิกห้อง
+                </button>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {pvpError && (
-                  <div className="rounded-lg border border-rose-500/70 bg-[#2f0f15] px-3 py-1.5 text-xs font-semibold text-rose-200">
-                    {pvpError}
+                  <div className="flex flex-col gap-2 rounded-xl border border-rose-500/70 bg-[#2f0f15] px-3 py-2 text-xs text-rose-200">
+                    <div className="font-semibold leading-snug">{pvpError}</div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={pvpBusy}
+                        onClick={() => startPvpClient(lastPvpAction)}
+                        className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-rose-400/60 bg-rose-900/60 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-800 disabled:opacity-50"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        ลองใหม่
+                      </button>
+                      {lastPvpAction === 'join' && (
+                        <button
+                          type="button"
+                          disabled={pvpBusy}
+                          onClick={() => {
+                            handleDismissInvite();
+                            startPvpClient('create');
+                          }}
+                          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-[#e5bd66]/70 bg-[#362810] px-2.5 py-1 text-[11px] font-bold text-[#fae3a8] hover:bg-[#493616] disabled:opacity-50"
+                        >
+                          สร้างห้องใหม่
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <button
-                    type="button"
-                    disabled={pvpBusy}
-                    onClick={() => startPvpClient('create')}
-                    className="brass-button font-serif-th flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold disabled:opacity-50"
-                  >
-                    {pvpBusy ? 'กำลังเชื่อมต่อเซิร์ฟเวอร์...' : 'สร้างห้อง 4 หลัก'}
-                  </button>
-                  <div className="flex flex-1 gap-1.5">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={4}
-                      value={roomCodeInput}
-                      onChange={(e) =>
-                        setRoomCodeInput(e.target.value.replace(/\D/g, '').slice(0, 4))
-                      }
-                      placeholder="รหัส 4 หลัก"
-                      aria-label="กรอกรหัสห้อง 4 หลัก"
-                      className="w-full rounded-xl border border-[#c89b3c]/50 bg-[#0f0c12] px-3 py-2 text-center font-display text-sm font-bold tracking-widest text-[#f5e7c4] placeholder:text-[#6f6350] focus:border-[#38bdf8] focus:outline-none"
-                    />
+
+                {invitedRoomCode ? (
+                  <div className="space-y-2">
                     <button
                       type="button"
-                      disabled={pvpBusy || roomCodeInput.length !== 4}
-                      onClick={() => startPvpClient('join')}
-                      className="cursor-pointer rounded-xl border border-[#38bdf8]/70 bg-[#0c3048] px-3.5 py-2 text-xs font-extrabold text-[#e0f2fe] hover:bg-[#0e4060] disabled:cursor-not-allowed disabled:opacity-45"
+                      disabled={pvpBusy}
+                      onClick={() => startPvpClient('join', invitedRoomCode)}
+                      className="brass-button font-serif-th inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm sm:text-base font-extrabold tracking-wide transition-transform hover:scale-[1.01] active:scale-[0.98] disabled:opacity-50"
                     >
-                      เข้าร่วม
+                      <Swords className="h-5 w-5" />
+                      {pvpBusy
+                        ? 'กำลังเข้าห้องดวล...'
+                        : `เข้าร่วมดวลทันที (ห้อง ${invitedRoomCode})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDismissInvite}
+                      className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-xl border border-[#3a3228] bg-[#141115] px-3 py-2 text-xs font-semibold text-[#b8a582] hover:border-[#c89b3c]/60 hover:text-white"
+                    >
+                      ยกเลิกคำเชิญ / สร้างห้องเอง
                     </button>
                   </div>
-                </div>
+                ) : (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      disabled={pvpBusy}
+                      onClick={() => startPvpClient('create')}
+                      className="brass-button font-serif-th inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold disabled:opacity-50"
+                    >
+                      {pvpBusy ? 'กำลังเชื่อมต่อเซิร์ฟเวอร์...' : 'สร้างห้องส่วนตัว'}
+                    </button>
+                    <div className="flex flex-1 gap-1.5">
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={roomCodeInput}
+                        onChange={(e) => setRoomCodeInput(parseRoomCodeInput(e.target.value))}
+                        placeholder="รหัสห้อง หรือวางลิงก์"
+                        aria-label="กรอกรหัสห้องหรือวางลิงก์เชิญ"
+                        className="min-h-[44px] w-full min-w-0 rounded-xl border border-[#c89b3c]/50 bg-[#0f0c12] px-3 py-2 text-center font-display text-sm font-bold tracking-widest text-[#f5e7c4] placeholder:font-sans placeholder:text-xs placeholder:tracking-normal placeholder:text-[#6f6350] focus:border-[#38bdf8] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={pvpBusy || roomCodeInput.length < 4}
+                        onClick={() => startPvpClient('join')}
+                        className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#38bdf8]/70 bg-[#0c3048] px-4 py-2 text-xs font-extrabold text-[#e0f2fe] hover:bg-[#0e4060] disabled:cursor-not-allowed disabled:opacity-45"
+                      >
+                        เข้าร่วม
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>
