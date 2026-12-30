@@ -254,6 +254,24 @@ class SfxEngine {
       this.playTone(ctx, 'triangle', 420 - idx * 30, 190, 0.06, vol * 0.55, d);
     });
   }
+
+  public playTurnStart(isSelf: boolean): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    if (isSelf) {
+      this.playTone(ctx, 'triangle', 440, 587, 0.16, 0.12);
+      this.playTone(ctx, 'sine', 659, 880, 0.24, 0.1, 0.07);
+    } else {
+      this.playTone(ctx, 'triangle', 340, 260, 0.18, 0.09);
+      this.playTone(ctx, 'sine', 240, 190, 0.22, 0.08, 0.08);
+    }
+  }
+
+  public playTimerTick(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.playTone(ctx, 'square', 920, 620, 0.045, 0.07);
+  }
 }
 
 export const sfx = new SfxEngine();

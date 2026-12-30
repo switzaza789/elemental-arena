@@ -88,6 +88,7 @@ export interface HeroStandee25DProps {
   ownerId?: PlayerId;
   impulseBus?: React.MutableRefObject<ArenaImpulseBus>;
   isChargingSkill?: boolean;
+  turnPulseKey?: number;
   matchOutcome?: 'victory' | 'defeat' | null;
   isTargetable?: boolean;
   isMobile?: boolean;
@@ -104,6 +105,7 @@ function HeroStandee25DInner({
   ownerId,
   impulseBus,
   isChargingSkill = false,
+  turnPulseKey = 0,
   matchOutcome = null,
   isTargetable = false,
   isMobile = false,
@@ -120,6 +122,8 @@ function HeroStandee25DInner({
   const enterRef = useRef(enableEntrance ? 0 : 1);
   const lungeRef = useRef(0);
   const defeatRef = useRef(0);
+  const turnPulseElapsedRef = useRef(99);
+  const lastTurnPulseKeyRef = useRef(turnPulseKey);
 
   useMemo(() => {
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -200,6 +204,18 @@ function HeroStandee25DInner({
     lungeRef.current = THREE.MathUtils.lerp(lungeRef.current, targetLunge, Math.min(1, dt * 8));
     const lunge = lungeRef.current;
 
+    // Turn Start Pose bounce + elemental flare (0.72s)
+    if (turnPulseKey !== lastTurnPulseKeyRef.current) {
+      lastTurnPulseKeyRef.current = turnPulseKey;
+      turnPulseElapsedRef.current = 0;
+    }
+    let turnPulse = 0;
+    if (turnPulseElapsedRef.current < 0.72) {
+      turnPulseElapsedRef.current += dt;
+      const u = Math.min(1, turnPulseElapsedRef.current / 0.72);
+      turnPulse = Math.sin(u * Math.PI);
+    }
+
     // Defeat tilt & fade
     const targetDefeat = matchOutcome === 'defeat' ? 1 : 0;
     defeatRef.current = THREE.MathUtils.lerp(defeatRef.current, targetDefeat, Math.min(1, dt * 3.2));
@@ -230,21 +246,21 @@ function HeroStandee25DInner({
       const breath = Math.sin(t * 2.1);
       const victoryLift = matchOutcome === 'victory' ? 0.08 + Math.sin(t * 3.5) * 0.04 : 0;
       const baseTiltX = billboard ? -0.14 : 0;
-      const lungeForwardZ = lunge * 0.38;
+      const lungeForwardZ = lunge * 0.38 + turnPulse * 0.24;
 
       // Pivot at boots (local y = 0) so breathing never lifts feet off the dais
       standeeGroupRef.current.scale.set(
-        1 + lunge * 0.05,
-        (1 + breath * 0.012 * (1 - defeat)) * (1 + lunge * 0.06),
+        1 + lunge * 0.05 + turnPulse * 0.04,
+        (1 + breath * 0.012 * (1 - defeat)) * (1 + lunge * 0.06 + turnPulse * 0.055),
         1
       );
       standeeGroupRef.current.position.set(
         hitShakeX,
-        Math.max(0, breath * 0.008) * (1 - defeat) + enterLift + victoryLift,
+        Math.max(0, breath * 0.008) * (1 - defeat) + enterLift + victoryLift + turnPulse * 0.14,
         enterZ + lungeForwardZ
       );
       standeeGroupRef.current.rotation.set(
-        baseTiltX + hitLeanX + lunge * 0.08 - defeat * 0.32,
+        baseTiltX + hitLeanX + lunge * 0.08 + turnPulse * 0.06 - defeat * 0.32,
         0,
         defeat * (ownerId === 'ai' ? -1.08 : 1.08) + hitShakeX * 0.6
       );
@@ -252,7 +268,9 @@ function HeroStandee25DInner({
 
     material.uniforms.uOpacity.value = baseOpacity * (1 - defeat * 0.72);
     material.uniforms.uSkillGlow.value =
-      lunge * (0.7 + Math.sin(t * 14) * 0.22) + (matchOutcome === 'victory' ? 0.28 : 0);
+      lunge * (0.7 + Math.sin(t * 14) * 0.22) +
+      turnPulse * 0.65 +
+      (matchOutcome === 'victory' ? 0.28 : 0);
     material.uniforms.uHitFlash.value = hitFlash;
     material.depthWrite = defeat < 0.15;
 

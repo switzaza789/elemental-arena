@@ -7,6 +7,7 @@ interface HeroMedallionHUDProps {
   player: PlayerState;
   isSelf: boolean;
   opponentLabel?: string;
+  opponentHandCount?: number;
   isActiveTurn: boolean;
   isTargetable?: boolean;
   isGuarded?: boolean;
@@ -22,6 +23,7 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
   player,
   isSelf,
   opponentLabel = 'AI',
+  opponentHandCount,
   isActiveTurn,
   isTargetable = false,
   isGuarded = false,
@@ -178,13 +180,21 @@ export const HeroMedallionHUD: React.FC<HeroMedallionHUDProps> = ({
                   {player.deck.length}
                 </button>
               ) : (
-                <span className="inline-flex items-center gap-0.5 text-[10px] text-[#b8a789] tabular-nums">
-                  <Layers className="h-2.5 w-2.5 text-[#c89b3c]" />
-                  {player.deck.length}
-                  {!isSelf && !compact && (
-                    <span className="text-[#8a7c64]">/ มือ {player.hand.length}</span>
-                  )}
-                </span>
+                <div className="flex items-center gap-1">
+                  <span
+                    title={`การ์ดในมือ${opponentLabel}`}
+                    className="inline-flex items-center gap-0.5 rounded-full border border-[#38bdf8]/45 bg-[#0b2336]/90 px-1.5 py-0.5 text-[10px] font-bold text-[#bae6fd] tabular-nums"
+                  >
+                    มือ: {opponentHandCount ?? player.hand.length} ใบ
+                  </span>
+                  <span
+                    title={`การ์ดเหลือในกอง${opponentLabel}`}
+                    className="inline-flex items-center gap-0.5 rounded-full border border-[#c89b3c]/40 bg-[#1c1610]/90 px-1.5 py-0.5 text-[10px] font-semibold text-[#d6c39c] tabular-nums"
+                  >
+                    <Layers className="h-2.5 w-2.5 text-[#c89b3c]" />
+                    กอง: {player.deck.length}
+                  </span>
+                </div>
               )}
             </div>
           </div>

@@ -13,6 +13,7 @@ interface MatchConfig {
   playerHeroId: HeroId;
   aiHeroId: HeroId;
   playerEquipment: HeroEquipmentSelection;
+  playerDeckCardIds?: string[];
   pvpSession?: PvpMatchSession;
 }
 
@@ -40,6 +41,7 @@ export default function App() {
             seat: msg.seat,
             initialState: msg.state,
             turnDeadlineMs: msg.turnDeadlineMs,
+            opponentHandCount: msg.opponentHandCount,
             client,
           },
         });
@@ -67,14 +69,15 @@ export default function App() {
   if (!match) {
     return (
       <HeroSelectScreen
-        onStartGame={(playerHeroId, aiHeroId, playerEquipment) =>
-          setMatch({ playerHeroId, aiHeroId, playerEquipment })
+        onStartGame={(playerHeroId, aiHeroId, playerEquipment, playerDeckCardIds) =>
+          setMatch({ playerHeroId, aiHeroId, playerEquipment, playerDeckCardIds })
         }
-        onStartPvp={(pvpSession, playerEquipment) =>
+        onStartPvp={(pvpSession, playerEquipment, playerDeckCardIds) =>
           setMatch({
             playerHeroId: pvpSession.initialState.players.player.hero.id,
             aiHeroId: pvpSession.initialState.players.ai.hero.id,
             playerEquipment,
+            playerDeckCardIds,
             pvpSession,
           })
         }
@@ -88,9 +91,11 @@ export default function App() {
         playerHeroId={match.playerHeroId}
         aiHeroId={match.aiHeroId}
         playerEquipment={match.playerEquipment}
+        playerDeckCardIds={match.playerDeckCardIds}
         pvpSession={match.pvpSession}
         onExitToHeroSelect={() => {
           match.pvpSession?.client.close();
+          clearSavedPvpSession();
           setMatch(null);
         }}
       />

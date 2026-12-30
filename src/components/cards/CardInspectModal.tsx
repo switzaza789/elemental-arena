@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import type { CardStatBreakdown } from '../../engine';
 import type { BoardCard, Card } from '../../types/game';
 import { HoloCard, type HoloPreset } from '../ui/HoloCard';
 import { BattleCard } from './BattleCard';
@@ -10,6 +11,7 @@ interface CardInspectModalProps {
   effectiveAtk?: number;
   effectiveDef?: number;
   displayedHp?: number;
+  statBreakdown?: CardStatBreakdown;
   onClose: () => void;
 }
 
@@ -35,6 +37,7 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
   effectiveAtk,
   effectiveDef,
   displayedHp,
+  statBreakdown,
   onClose,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -127,6 +130,31 @@ export const CardInspectModal: React.FC<CardInspectModalProps> = ({
             displayedHp={displayedHp}
           />
         </HoloCard>
+
+        {statBreakdown &&
+          (statBreakdown.atkSources.length > 0 || statBreakdown.defSources.length > 0) && (
+            <div className="obsidian-panel w-full max-w-[min(320px,calc(100vw-32px))] rounded-xl border border-emerald-500/50 bg-[#081c14]/95 px-3 py-2 text-xs text-emerald-200 space-y-1">
+              <div className="font-bold text-emerald-300">ที่มาค่าพลังปัจจุบัน</div>
+              {statBreakdown.atkSources.length > 0 && (
+                <div>
+                  ATK {statBreakdown.totalAtk} (พื้นฐาน {statBreakdown.baseAtk}
+                  {statBreakdown.atkSources.map(
+                    (s) => ` ${s.amount >= 0 ? '+' : '-'} ${s.label} ${Math.abs(s.amount)}`
+                  )}
+                  )
+                </div>
+              )}
+              {statBreakdown.defSources.length > 0 && (
+                <div>
+                  DEF {statBreakdown.totalDef} (พื้นฐาน {statBreakdown.baseDef}
+                  {statBreakdown.defSources.map(
+                    (s) => ` ${s.amount >= 0 ? '+' : '-'} ${s.label} ${Math.abs(s.amount)}`
+                  )}
+                  )
+                </div>
+              )}
+            </div>
+          )}
 
         <p className="max-w-[min(320px,calc(100vw-32px))] text-center text-xs text-[#b5a485]">
           เลื่อนเมาส์บนการ์ดเพื่อหมุนดูเอฟเฟกต์โฮโลแกรม 3D • คลิกพื้นที่ว่างเพื่อปิด

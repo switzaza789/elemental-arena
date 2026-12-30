@@ -12,6 +12,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+import type { CardStatBreakdown } from '../../engine';
 import type { DiceRollState } from '../../scene/DiceRoll3D';
 import type {
   BoardCard,
@@ -30,6 +31,7 @@ export interface BoardCardPreviewInfo {
   effectiveAtk: number;
   effectiveDef: number;
   displayedHp: number;
+  statBreakdown?: CardStatBreakdown;
 }
 
 export interface InspectState {
@@ -38,6 +40,21 @@ export interface InspectState {
   effectiveAtk?: number;
   effectiveDef?: number;
   displayedHp?: number;
+  statBreakdown?: CardStatBreakdown;
+}
+
+function formatBreakdownLine(
+  statLabel: string,
+  base: number,
+  total: number,
+  sources: Array<{ label: string; amount: number }>
+): string | null {
+  if (sources.length === 0) return null;
+  const parts = [`พื้นฐาน ${base}`];
+  for (const s of sources) {
+    parts.push(`${s.amount >= 0 ? '+' : '-'} ${s.label} ${Math.abs(s.amount)}`);
+  }
+  return `${statLabel} ${total} (${parts.join(' ')})`;
 }
 
 const LOG_CATEGORY_BADGE: Record<CombatLogEntry['category'], { label: string; cls: string }> = {
@@ -229,6 +246,7 @@ export const DesktopBoardInspectPanel: React.FC<{
                   effectiveAtk: panel.effectiveAtk,
                   effectiveDef: panel.effectiveDef,
                   displayedHp: panel.displayedHp,
+                  statBreakdown: panel.statBreakdown,
                 })
               }
               className="inline-flex cursor-pointer items-center gap-0.5 rounded-md border border-[#c89b3c]/40 bg-[#1f1912] px-1.5 py-0.5 font-bold text-[#e8c674] hover:border-[#f4d27d]"
@@ -261,10 +279,30 @@ export const DesktopBoardInspectPanel: React.FC<{
                 effectiveAtk: panel.effectiveAtk,
                 effectiveDef: panel.effectiveDef,
                 displayedHp: panel.displayedHp,
+                statBreakdown: panel.statBreakdown,
               })
             }
           />
         </div>
+
+        {panel.statBreakdown &&
+          (panel.statBreakdown.atkSources.length > 0 ||
+            panel.statBreakdown.defSources.length > 0) && (
+            <div className="obsidian-panel w-[min(204px,calc(100vw-32px))] rounded-lg border border-emerald-500/45 bg-[#091c14]/95 px-2.5 py-1.5 text-[10.5px] leading-snug text-emerald-200">
+              {formatBreakdownLine(
+                'ATK',
+                panel.statBreakdown.baseAtk,
+                panel.statBreakdown.totalAtk,
+                panel.statBreakdown.atkSources
+              )}
+              {formatBreakdownLine(
+                'DEF',
+                panel.statBreakdown.baseDef,
+                panel.statBreakdown.totalDef,
+                panel.statBreakdown.defSources
+              )}
+            </div>
+          )}
 
         {panel.owner === 'player' && isPlayerTurn && (
           <button
@@ -415,11 +453,31 @@ export const MatchResultOverlay: React.FC<{
   visible: boolean;
   prefersReducedMotion: boolean;
   opponentLabel?: string;
+  isPvp?: boolean;
+  rematchSelfReady?: boolean;
+  rematchOpponentReady?: boolean;
   onRematch: () => void;
   onExit: () => void;
-}> = ({ gameState, visible, prefersReducedMotion, opponentLabel = 'AI', onRematch, onExit }) => {
+}> = ({
+  gameState,
+  visible,
+  prefersReducedMotion,
+  opponentLabel = 'AI',
+  isPvp = false,
+  rematchSelfReady = false,
+  rematchOpponentReady = false,
+  onRematch,
+  onExit,
+}) => {
   const player = gameState.players.player;
   const ai = gameState.players.ai;
+  const rematchLabel = !isPvp
+    ? 'ทอยเต๋าดวลอีกครั้ง'
+    : rematchSelfReady
+      ? 'รอคู่ต่อสู้กดพร้อม...'
+      : rematchOpponentReady
+        ? 'คู่ต่อสู้พร้อมแล้ว! กดดวลต่อ'
+        : 'ดวลต่ออีกตา (Rematch)';
   return (
     <AnimatePresence>
       {visible && (
@@ -467,20 +525,29 @@ export const MatchResultOverlay: React.FC<{
               </div>
             </div>
 
+            {isPvp && (rematchSelfReady || rematchOpponentReady) && (
+              <div className="mt-3 rounded-lg border border-[#38bdf8]/50 bg-[#0b2336]/90 px-3 py-1.5 text-xs font-semibold text-[#bae6fd]">
+                {rematchSelfReady
+                  ? 'คุณกดพร้อมดวลต่อแล้ว — กำลังรอคู่ต่อสู้ยืนยัน...'
+                  : 'คู่ต่อสู้ขอท้าดวลอีกตา! กด "ดวลต่ออีกตา" เพื่อเริ่มทันที'}
+              </div>
+            )}
+
             <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
               <button
                 type="button"
+                disabled={isPvp && rematchSelfReady}
                 onClick={onRematch}
-                className="brass-button font-serif-th flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-sm font-extrabold"
+                className="brass-button font-serif-th min-h-[44px] flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-sm font-extrabold disabled:cursor-wait disabled:opacity-70"
               >
-                ทอยเต๋าดวลอีกครั้ง
+                {rematchLabel}
               </button>
               <button
                 type="button"
                 onClick={onExit}
-                className="obsidian-panel flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-sm font-bold text-[#e5d9bf] hover:border-[#e5bd66]"
+                className="obsidian-panel min-h-[44px] flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-sm font-bold text-[#e5d9bf] hover:border-[#e5bd66]"
               >
-                เปลี่ยนฮีโร่
+                {isPvp ? 'กลับหน้า Lobby' : 'เปลี่ยนฮีโร่'}
               </button>
             </div>
           </motion.div>

@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo } from 'react';
+import React, { Suspense, useEffect, useMemo } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Html } from '@react-three/drei';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
@@ -7,8 +7,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import {
   getAdjacentSlots,
   getCardDisplayedHp,
+  getCardStatBreakdown,
   getEffectiveAttack,
   getEffectiveDefense,
+  type ActiveBuffLink,
+  type CardStatBreakdown,
 } from '../engine';
 import type { HeroEquipmentSelection } from '../data/equipment';
 import type { BoardCard, Card, GameState, PlayerId, SlotIndex } from '../types/game';
@@ -285,6 +288,51 @@ function getSharedSlotGeometries() {
   };
 }
 
+function CurvedEnergyBeam({
+  from,
+  to,
+  color,
+  height = 0.85,
+  radius = 0.045,
+}: {
+  from: [number, number, number];
+  to: [number, number, number];
+  color: string;
+  height?: number;
+  radius?: number;
+}) {
+  const geo = useMemo(() => {
+    const p0 = new THREE.Vector3(from[0], from[1] + 0.18, from[2]);
+    const p2 = new THREE.Vector3(to[0], to[1] + 0.18, to[2]);
+    const mid = new THREE.Vector3(
+      (p0.x + p2.x) * 0.5,
+      Math.max(p0.y, p2.y) + height,
+      (p0.z + p2.z) * 0.5
+    );
+    const curve = new THREE.QuadraticBezierCurve3(p0, mid, p2);
+    return new THREE.TubeGeometry(curve, 18, radius, 6, false);
+  }, [from, to, height, radius]);
+
+  useEffect(() => {
+    return () => {
+      geo.dispose();
+    };
+  }, [geo]);
+
+  return (
+    <mesh geometry={geo}>
+      <meshBasicMaterial
+        color={color}
+        transparent
+        opacity={0.85}
+        blending={THREE.AdditiveBlending}
+        depthWrite={false}
+        toneMapped={false}
+      />
+    </mesh>
+  );
+}
+
 interface BattleArena3DProps {
   state: GameState;
   playerEquipment?: HeroEquipmentSelection;
@@ -292,9 +340,12 @@ interface BattleArena3DProps {
   previewHandCard?: Card | null;
   synergyBoardSlots?: SlotIndex[];
   selectedAttackerSlot: SlotIndex | null;
+  attackedSlotsThisTurn?: SlotIndex[];
+  activeBuffLinks?: ActiveBuffLink[];
   validEnemyTargetSlots: SlotIndex[];
   canTargetEnemyHero: boolean;
   castingHero: PlayerId | null;
+  turnPulseKeys?: Record<PlayerId, number>;
   activeLunge: ActiveLunge3D | null;
   impulseBus: React.MutableRefObject<ArenaImpulseBus>;
   vfxItems: ArenaVfxItem[];
@@ -304,6 +355,7 @@ interface BattleArena3DProps {
   isMobile: boolean;
   onSelectEmptyPlayerSlot: (slotIndex: SlotIndex) => void;
   onSelectPlayerBoardCard: (slotIndex: SlotIndex) => void;
+  onBlockedCardClick?: (reason: string) => void;
   onSelectEnemyBoardSlot: (slotIndex: SlotIndex) => void;
   onClickEnemyHero3D: () => void;
   onBackgroundClick?: () => void;
@@ -315,6 +367,7 @@ interface BattleArena3DProps {
       effectiveAtk: number;
       effectiveDef: number;
       displayedHp: number;
+      statBreakdown?: CardStatBreakdown;
     } | null
   ) => void;
   onPinBoardCard: (info: {
@@ -324,6 +377,7 @@ interface BattleArena3DProps {
     effectiveAtk: number;
     effectiveDef: number;
     displayedHp: number;
+    statBreakdown?: CardStatBreakdown;
   }) => void;
   onTapBoardCardMobile: (info: {
     owner: PlayerId;
@@ -332,6 +386,7 @@ interface BattleArena3DProps {
     effectiveAtk: number;
     effectiveDef: number;
     displayedHp: number;
+    statBreakdown?: CardStatBreakdown;
   }) => void;
 }
 
@@ -342,9 +397,12 @@ function ArenaContent(props: BattleArena3DProps) {
     previewHandCard = null,
     synergyBoardSlots = [],
     selectedAttackerSlot,
+    attackedSlotsThisTurn = [],
+    activeBuffLinks = [],
     validEnemyTargetSlots,
     canTargetEnemyHero,
     castingHero,
+    turnPulseKeys,
     activeLunge,
     impulseBus,
     slotFloatingNumbers,
@@ -352,6 +410,7 @@ function ArenaContent(props: BattleArena3DProps) {
     isMobile,
     onSelectEmptyPlayerSlot,
     onSelectPlayerBoardCard,
+    onBlockedCardClick,
     onSelectEnemyBoardSlot,
     onClickEnemyHero3D,
     onHoverBoardCard,
@@ -410,6 +469,11 @@ function ArenaContent(props: BattleArena3DProps) {
       const effAtk = boardCard ? getEffectiveAttack(state, owner, slot.slotIndex) : 0;
       const effDef = boardCard ? getEffectiveDefense(state, owner, slot.slotIndex) : 0;
       const dispHp = boardCard ? getCardDisplayedHp(state, owner, slot.slotIndex) : 0;
+      const statBreakdown = boardCard
+        ? getCardStatBreakdown(state, owner, slot.slotIndex)
+        : undefined;
+      const hasAttackedThisTurn =
+        owner === 'player' && attackedSlotsThisTurn.includes(slot.slotIndex);
       const floatKey = `${owner}_${slot.slotIndex}`;
       const floats = slotFloatingNumbers[floatKey] ?? [];
 
@@ -590,6 +654,8 @@ function ArenaContent(props: BattleArena3DProps) {
               displayedHp={dispHp}
               isSelected={isSelectedAttacker}
               canAttack={canThisAttack}
+              hasAttackedThisTurn={hasAttackedThisTurn}
+              isPlayerTurn={isPlayerTurn}
               isValidTarget={isEnemyTarget}
               isLunging={isLunging}
               lungeMode={isLunging ? (activeLunge?.mode ?? 'melee') : 'melee'}
@@ -611,9 +677,25 @@ function ArenaContent(props: BattleArena3DProps) {
                       effectiveAtk: effAtk,
                       effectiveDef: effDef,
                       displayedHp: dispHp,
+                      statBreakdown,
                     });
                   }
                   return;
+                }
+                if (owner === 'player' && onBlockedCardClick) {
+                  if (!isPlayerTurn) {
+                    onBlockedCardClick('ยังไม่ใช่เทิร์นของคุณ');
+                  } else if (boardCard.frozenTurns > 0) {
+                    onBlockedCardClick('การ์ดนี้ถูกแช่แข็งอยู่ (โจมตีไม่ได้ในเทิร์นนี้)');
+                  } else if (boardCard.card.type === 'attack' && !boardCard.canAttack) {
+                    onBlockedCardClick(
+                      hasAttackedThisTurn
+                        ? 'การ์ดนี้โจมตีไปแล้วในเทิร์นนี้'
+                        : 'การ์ดเพิ่งลงสนาม จะโจมตีได้ในเทิร์นถัดไป'
+                    );
+                  } else if (boardCard.card.type !== 'attack') {
+                    onBlockedCardClick('การ์ดประเภทนี้ไม่สามารถสั่งโจมตีได้');
+                  }
                 }
                 if (isMobile && !(owner === 'ai' && boardCard.isFaceDown)) {
                   onTapBoardCardMobile({
@@ -623,6 +705,7 @@ function ArenaContent(props: BattleArena3DProps) {
                     effectiveAtk: effAtk,
                     effectiveDef: effDef,
                     displayedHp: dispHp,
+                    statBreakdown,
                   });
                 } else if (!isMobile && !(owner === 'ai' && boardCard.isFaceDown)) {
                   // Clicking any non-attacking card on desktop pins its Inspect/Sacrifice panel cleanly
@@ -633,6 +716,7 @@ function ArenaContent(props: BattleArena3DProps) {
                     effectiveAtk: effAtk,
                     effectiveDef: effDef,
                     displayedHp: dispHp,
+                    statBreakdown,
                   });
                 }
               }}
@@ -644,6 +728,7 @@ function ArenaContent(props: BattleArena3DProps) {
                   effectiveAtk: effAtk,
                   effectiveDef: effDef,
                   displayedHp: dispHp,
+                  statBreakdown,
                 })
               }
               onHoverChange={(hovering) => {
@@ -657,6 +742,7 @@ function ArenaContent(props: BattleArena3DProps) {
                     effectiveAtk: effAtk,
                     effectiveDef: effDef,
                     displayedHp: dispHp,
+                    statBreakdown,
                   });
                 } else {
                   onHoverBoardCard(null);
@@ -717,6 +803,7 @@ function ArenaContent(props: BattleArena3DProps) {
           billboard
           showBattleAura
           isChargingSkill={castingHero === 'ai'}
+          turnPulseKey={turnPulseKeys?.ai ?? 0}
           matchOutcome={
             state.phase === 'game_over' ? (state.winner === 'ai' ? 'victory' : 'defeat') : null
           }
@@ -732,6 +819,18 @@ function ArenaContent(props: BattleArena3DProps) {
           blur={1.8}
           far={2.4}
         />
+        {canTargetEnemyHero && (
+          <Html
+            position={[0, 2.25, 0]}
+            center
+            distanceFactor={10.5}
+            style={{ pointerEvents: 'none' }}
+          >
+            <div className="pointer-events-none animate-pulse whitespace-nowrap rounded-full border border-[#fda4af] bg-[#9f1239]/95 px-2.5 py-0.5 text-[11px] font-black text-white shadow-[0_4px_16px_rgba(225,29,72,0.9)]">
+              แตะเพื่อโจมตีฮีโร่
+            </div>
+          </Html>
+        )}
         {heroFloatingNumbers.ai.length > 0 && (
           <Html
             position={[0, 2.55, 0]}
@@ -771,6 +870,7 @@ function ArenaContent(props: BattleArena3DProps) {
           billboard
           showBattleAura
           isChargingSkill={castingHero === 'player'}
+          turnPulseKey={turnPulseKeys?.player ?? 0}
           matchOutcome={
             state.phase === 'game_over' ? (state.winner === 'player' ? 'victory' : 'defeat') : null
           }
@@ -814,6 +914,41 @@ function ArenaContent(props: BattleArena3DProps) {
 
       {renderRow('ai')}
       {renderRow('player')}
+
+      {/* 3D Curved Buff Link Beams connecting buff sources to buffed ally cards */}
+      {activeBuffLinks.map((link, idx) => (
+        <CurvedEnergyBeam
+          key={`${link.owner}_${link.fromSlot}_${link.toSlot}_${idx}`}
+          from={getSlotWorldPosition(link.owner, link.fromSlot)}
+          to={getSlotWorldPosition(link.owner, link.toSlot)}
+          color={link.kind === 'atk' ? '#fbbf24' : '#38bdf8'}
+          height={0.85}
+          radius={0.045}
+        />
+      ))}
+
+      {/* 3D Aiming Arc from selected attacker toward enemy target(s) */}
+      {selectedAttackerSlot !== null &&
+        (validEnemyTargetSlots.length > 0 ? (
+          validEnemyTargetSlots.map((targetSlot) => (
+            <CurvedEnergyBeam
+              key={`aim_${selectedAttackerSlot}_${targetSlot}`}
+              from={getSlotWorldPosition('player', selectedAttackerSlot)}
+              to={getSlotWorldPosition('ai', targetSlot)}
+              color="#fb7185"
+              height={1.1}
+              radius={0.036}
+            />
+          ))
+        ) : canTargetEnemyHero ? (
+          <CurvedEnergyBeam
+            from={getSlotWorldPosition('player', selectedAttackerSlot)}
+            to={[aiHeroPos[0], aiHeroPos[1] + 0.85, aiHeroPos[2]]}
+            color="#f43f5e"
+            height={1.35}
+            radius={0.04}
+          />
+        ) : null)}
     </group>
   );
 }

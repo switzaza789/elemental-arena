@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   HelpCircle,
+  Layers,
   RefreshCw,
   Share2,
   Shield,
@@ -14,9 +15,16 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { DeckBuilderModal } from '../ui/DeckBuilderModal';
 import { GuideCodexModal } from '../ui/GuideCodexModal';
 import { sfx } from '../../audio/sfxEngine';
 import { soundManager } from '../../utils/soundManager';
+import {
+  getActiveDeckSlot,
+  loadDeckStore,
+  saveDeckStore,
+  type DeckStoreState,
+} from '../../utils/deckStorage';
 import {
   buildInviteUrl,
   copyTextWithFallback,
@@ -37,9 +45,14 @@ interface HeroSelectScreenProps {
   onStartGame: (
     playerHeroId: HeroId,
     aiHeroId: HeroId,
-    playerEquipment: HeroEquipmentSelection
+    playerEquipment: HeroEquipmentSelection,
+    playerDeckCardIds?: string[]
   ) => void;
-  onStartPvp?: (session: PvpMatchSession, playerEquipment: HeroEquipmentSelection) => void;
+  onStartPvp?: (
+    session: PvpMatchSession,
+    playerEquipment: HeroEquipmentSelection,
+    playerDeckCardIds?: string[]
+  ) => void;
 }
 
 const HERO_HOLO_PRESET: Record<HeroId, HoloPreset> = {
@@ -77,7 +90,15 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
   const canWebShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const [tapPulse, setTapPulse] = useState(true);
   const [showGuide, setShowGuide] = useState(false);
+  const [showDeckBuilder, setShowDeckBuilder] = useState(false);
+  const [deckStore, setDeckStore] = useState<DeckStoreState>(() => loadDeckStore());
+  const activeDeckSlot = getActiveDeckSlot(deckStore);
+  const deckCardIdsRef = useRef<string[]>(activeDeckSlot.cardIds);
   const [isMuted, setIsMuted] = useState<boolean>(() => sfx.isMuted());
+
+  useEffect(() => {
+    deckCardIdsRef.current = activeDeckSlot.cardIds;
+  }, [activeDeckSlot.cardIds]);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const handleToggleMute = () => {
@@ -234,9 +255,11 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
               seat: msg.seat,
               initialState: msg.state,
               turnDeadlineMs: msg.turnDeadlineMs,
+              opponentHandCount: msg.opponentHandCount,
               client: handedClient,
             },
-            equipmentRef.current
+            equipmentRef.current,
+            deckCardIdsRef.current
           );
         }
       }
@@ -244,8 +267,8 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
 
     const promise =
       action === 'create'
-        ? client.createRoom(selectedHeroId)
-        : client.joinRoom(targetCode, selectedHeroId);
+        ? client.createRoom(selectedHeroId, deckCardIdsRef.current)
+        : client.joinRoom(targetCode, selectedHeroId, deckCardIdsRef.current);
 
     promise.catch((err: unknown) => {
       setPvpError(
@@ -285,7 +308,7 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
     } else {
       resolvedAi = aiHeroChoice;
     }
-    onStartGame(selectedHeroId, resolvedAi, activeEquipment);
+    onStartGame(selectedHeroId, resolvedAi, activeEquipment, activeDeckSlot.cardIds);
   };
 
   return (
@@ -299,7 +322,7 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
         onHeroTap={handleTriggerShowcase}
       />
 
-      {/* Top-Right Controls: Mute SFX + ? คู่มือ & คลังการ์ด */}
+      {/* Top-Right Controls: Mute SFX + จัดเด็ค + ? คู่มือ */}
       <div className="pointer-events-auto absolute top-4 right-3 z-20 flex items-center gap-1.5 sm:top-6 sm:right-8">
         <button
           type="button"
@@ -309,6 +332,14 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
           className="obsidian-panel flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#d8c7a3] transition-colors hover:border-[#f4d27d] hover:text-white"
         >
           {isMuted ? <VolumeX className="h-4 w-4 text-[#f43f5e]" /> : <Volume2 className="h-4 w-4" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowDeckBuilder(true)}
+          className="obsidian-panel inline-flex cursor-pointer items-center gap-1.5 rounded-full border-[#38bdf8]/60 px-3 py-1.5 text-xs font-bold text-[#bae6fd] transition-colors hover:border-[#7dd3fc] hover:text-white sm:px-3.5"
+        >
+          <Layers className="h-4 w-4 text-[#38bdf8]" />
+          จัดเด็ค ({activeDeckSlot.cardIds.length}/30)
         </button>
         <button
           type="button"
@@ -715,6 +746,15 @@ export const HeroSelectScreen: React.FC<HeroSelectScreenProps> = ({ onStartGame,
       </nav>
 
       <GuideCodexModal open={showGuide} onClose={() => setShowGuide(false)} />
+      <DeckBuilderModal
+        open={showDeckBuilder}
+        store={deckStore}
+        onSaveStore={(next) => {
+          setDeckStore(next);
+          saveDeckStore(next);
+        }}
+        onClose={() => setShowDeckBuilder(false)}
+      />
     </div>
   );
 };

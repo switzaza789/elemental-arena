@@ -218,12 +218,18 @@ export class PvpClient {
     ws.send(JSON.stringify(msg));
   }
 
-  async createRoom(heroId: HeroId): Promise<void> {
-    await this.send({ type: 'CREATE_ROOM', heroId });
+  async createRoom(heroId: HeroId, deckCardIds?: string[]): Promise<void> {
+    await this.send({ type: 'CREATE_ROOM', heroId, deckCardIds });
   }
 
-  async joinRoom(roomCode: string, heroId: HeroId): Promise<void> {
-    await this.send({ type: 'JOIN_ROOM', roomCode, heroId });
+  async joinRoom(roomCode: string, heroId: HeroId, deckCardIds?: string[]): Promise<void> {
+    await this.send({ type: 'JOIN_ROOM', roomCode, heroId, deckCardIds });
+  }
+
+  requestRematch(): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: 'REQUEST_REMATCH' }));
+    }
   }
 
   async reconnect(roomCode: string, sessionToken: string): Promise<void> {

@@ -1,5 +1,6 @@
 import { CARDS } from '../data/cards';
 import { getHeroById } from '../data/heroes';
+import { validateDeck } from './deckValidator';
 import {
   GAME_CONFIG,
   type BoardCard,
@@ -41,18 +42,30 @@ function createEmptyBoard(): FiveSlotBoard {
 
 export function createShuffledDeck(
   owner: PlayerId,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  customDeckCardIds?: readonly string[]
 ): CardInstance[] {
   const deck: CardInstance[] = [];
   let copyIdx = 0;
 
-  for (const card of CARDS) {
-    for (let i = 0; i < card.copiesInDeck; i += 1) {
+  const validated = customDeckCardIds ? validateDeck(customDeckCardIds) : null;
+  if (validated?.ok && validated.cards) {
+    for (const card of validated.cards) {
       copyIdx += 1;
       deck.push({
         instanceId: `${owner}_${card.id}_${copyIdx}_${nextEngineId('c')}`,
         card,
       });
+    }
+  } else {
+    for (const card of CARDS) {
+      for (let i = 0; i < card.copiesInDeck; i += 1) {
+        copyIdx += 1;
+        deck.push({
+          instanceId: `${owner}_${card.id}_${copyIdx}_${nextEngineId('c')}`,
+          card,
+        });
+      }
     }
   }
 
@@ -67,7 +80,12 @@ export function createShuffledDeck(
   return deck.slice(0, GAME_CONFIG.DECK_SIZE);
 }
 
-function createPlayerState(id: PlayerId, heroId: HeroId, rng: () => number): PlayerState {
+function createPlayerState(
+  id: PlayerId,
+  heroId: HeroId,
+  rng: () => number,
+  customDeckCardIds?: readonly string[]
+): PlayerState {
   const hero = getHeroById(heroId);
   return {
     id,
@@ -78,7 +96,7 @@ function createPlayerState(id: PlayerId, heroId: HeroId, rng: () => number): Pla
     mana: GAME_CONFIG.INITIAL_MANA,
     maxMana: GAME_CONFIG.INITIAL_MANA,
     heroSkillUsedThisTurn: false,
-    deck: createShuffledDeck(id, rng),
+    deck: createShuffledDeck(id, rng, customDeckCardIds),
     hand: [],
     board: createEmptyBoard(),
     discardPile: [],
@@ -94,7 +112,9 @@ export function createInitialGameState(
   aiHeroId: HeroId,
   rng: () => number = Math.random,
   startingPlayer: PlayerId = 'player',
-  secondPlayerBonusDraw = false
+  secondPlayerBonusDraw = false,
+  playerDeckCardIds?: readonly string[],
+  aiDeckCardIds?: readonly string[]
 ): GameState {
   const state: GameState = {
     phase: 'playing',
@@ -102,8 +122,8 @@ export function createInitialGameState(
     activePlayer: startingPlayer,
     winner: null,
     players: {
-      player: createPlayerState('player', playerHeroId, rng),
-      ai: createPlayerState('ai', aiHeroId, rng),
+      player: createPlayerState('player', playerHeroId, rng, playerDeckCardIds),
+      ai: createPlayerState('ai', aiHeroId, rng, aiDeckCardIds),
     },
     combatLog: [],
     lastEventBanner: null,

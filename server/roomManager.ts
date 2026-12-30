@@ -3,6 +3,7 @@ import {
   dispatchAction,
   getOpponentId,
   sanitizeStateForPlayer,
+  validateDeck,
   type EngineEvent,
   type GameAction,
 } from '../shared/engine';
@@ -24,6 +25,7 @@ const WS_READY_STATE_OPEN = 1;
 
 interface SeatSlot {
   heroId: HeroId;
+  deckCardIds?: string[];
   token: string;
   ws: PvpSocket | null;
   disconnectTimer: ReturnType<typeof setTimeout> | null;
@@ -36,6 +38,7 @@ interface Room {
   state: GameState | null;
   turnTimer: ReturnType<typeof setTimeout> | null;
   turnDeadlineMs: number;
+  rematchVotes: Set<PlayerId>;
 }
 
 function flipOwner(id: PlayerId): PlayerId {
@@ -150,7 +153,8 @@ export class PvpRoomManager {
     if (!room.state) return;
     for (const seat of ['player', 'ai'] as const) {
       const slot = room.seats[seat];
-      const oppSlot = room.seats[getOpponentId(seat)];
+      const oppSeat = getOpponentId(seat);
+      const oppSlot = room.seats[oppSeat];
       if (!slot?.ws) continue;
       const sanitized = sanitizeStateForPlayer(room.state, seat);
       const projectedState = projectStateForSeat(sanitized, seat);
@@ -163,6 +167,28 @@ export class PvpRoomManager {
         events: projectedEvents,
         turnDeadlineMs: room.turnDeadlineMs,
         opponentConnected: Boolean(oppSlot?.ws),
+        opponentHandCount: room.state.players[oppSeat].hand.length,
+      });
+    }
+  }
+
+  private resolveValidatedDeck(deckCardIds?: string[]): { deck?: string[]; fallbackWarning?: string } {
+    if (!deckCardIds || deckCardIds.length === 0) return {};
+    const check = validateDeck(deckCardIds);
+    if (check.ok) return { deck: [...deckCardIds] };
+    return {
+      fallbackWarning: `เด็คที่เลือกไม่ถูกต้อง (${check.error ?? 'ไม่ครบ 30 ใบ'}) — ระบบใช้เด็คมาตรฐานแทน`,
+    };
+  }
+
+  private broadcastRematchStatus(room: Room): void {
+    for (const seat of ['player', 'ai'] as const) {
+      const slot = room.seats[seat];
+      if (!slot?.ws) continue;
+      sendMsg(slot.ws, {
+        type: 'REMATCH_STATUS',
+        selfReady: room.rematchVotes.has(seat),
+        opponentReady: room.rematchVotes.has(getOpponentId(seat)),
       });
     }
   }
@@ -193,11 +219,13 @@ export class PvpRoomManager {
     if (msg.type === 'CREATE_ROOM') {
       const code = this.generateRoomCode();
       const token = this.createToken();
+      const { deck, fallbackWarning } = this.resolveValidatedDeck(msg.deckCardIds);
       const room: Room = {
         code,
         seats: {
           player: {
             heroId: msg.heroId,
+            deckCardIds: deck,
             token,
             ws,
             disconnectTimer: null,
@@ -208,10 +236,14 @@ export class PvpRoomManager {
         state: null,
         turnTimer: null,
         turnDeadlineMs: 0,
+        rematchVotes: new Set<PlayerId>(),
       };
       this.rooms.set(code, room);
       this.socketMeta.set(ws, { roomCode: code, seat: 'player' });
       sendMsg(ws, { type: 'ROOM_CREATED', roomCode: code, seat: 'player', sessionToken: token });
+      if (fallbackWarning) {
+        sendMsg(ws, { type: 'ERROR', message: fallbackWarning });
+      }
       return;
     }
 
@@ -227,8 +259,10 @@ export class PvpRoomManager {
         return;
       }
       const token = this.createToken();
+      const { deck, fallbackWarning } = this.resolveValidatedDeck(msg.deckCardIds);
       room.seats.ai = {
         heroId: msg.heroId,
+        deckCardIds: deck,
         token,
         ws,
         disconnectTimer: null,
@@ -236,15 +270,21 @@ export class PvpRoomManager {
       };
       this.socketMeta.set(ws, { roomCode: code, seat: 'ai' });
       sendMsg(ws, { type: 'ROOM_JOINED', roomCode: code, seat: 'ai', sessionToken: token });
+      if (fallbackWarning) {
+        sendMsg(ws, { type: 'ERROR', message: fallbackWarning });
+      }
 
       // Start authoritative PvP match immediately!
+      room.rematchVotes.clear();
       const starter: PlayerId = Math.random() < 0.5 ? 'player' : 'ai';
       room.state = createInitialGameState(
         room.seats.player!.heroId,
         room.seats.ai.heroId,
         Math.random,
         starter,
-        true
+        true,
+        room.seats.player!.deckCardIds,
+        room.seats.ai.deckCardIds
       );
       this.scheduleTurnTimer(room);
       this.broadcastState(room, []);
@@ -284,6 +324,43 @@ export class PvpRoomManager {
           seat: matchedSeat,
           sessionToken: slot.token,
         });
+      }
+      return;
+    }
+
+    if (msg.type === 'REQUEST_REMATCH') {
+      const meta = this.socketMeta.get(ws);
+      if (!meta) {
+        sendMsg(ws, { type: 'ERROR', message: 'ยังไม่ได้เข้าร่วมห้อง' });
+        return;
+      }
+      const room = this.rooms.get(meta.roomCode);
+      if (!room || !room.seats.player || !room.seats.ai) {
+        sendMsg(ws, { type: 'ERROR', message: 'ห้องหมดอายุแล้ว กรุณาสร้างห้องใหม่' });
+        return;
+      }
+      if (!room.state || room.state.phase !== 'game_over') {
+        sendMsg(ws, { type: 'ERROR', message: 'เกมยังไม่จบ ไม่สามารถเริ่มตาใหม่ได้' });
+        return;
+      }
+      room.rematchVotes.add(meta.seat);
+      if (room.rematchVotes.has('player') && room.rematchVotes.has('ai')) {
+        room.rematchVotes.clear();
+        const starter: PlayerId = Math.random() < 0.5 ? 'player' : 'ai';
+        room.state = createInitialGameState(
+          room.seats.player.heroId,
+          room.seats.ai.heroId,
+          Math.random,
+          starter,
+          true,
+          room.seats.player.deckCardIds,
+          room.seats.ai.deckCardIds
+        );
+        this.scheduleTurnTimer(room);
+        this.broadcastRematchStatus(room);
+        this.broadcastState(room, []);
+      } else {
+        this.broadcastRematchStatus(room);
       }
       return;
     }

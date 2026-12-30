@@ -300,7 +300,15 @@ export function drawCardFaceToCanvas(
     );
     drawStatOrb(w - 104, statY, '#2ea86f', '#0f3d28', String(displayedHp), 'HP');
   } else if (card.type === 'defense') {
-    drawStatOrb(w / 2, statY, '#3ca8de', '#123e59', String(effectiveDef), 'DEF');
+    const defBuffed = effectiveDef > card.def;
+    drawStatOrb(
+      w / 2,
+      statY,
+      defBuffed ? '#22c55e' : '#3ca8de',
+      defBuffed ? '#14532d' : '#123e59',
+      String(effectiveDef),
+      'DEF'
+    );
   } else if (card.type === 'buff') {
     drawStatOrb(w / 2, statY, '#e0ac3f', '#5e400b', String(displayedHp), 'HP');
   }

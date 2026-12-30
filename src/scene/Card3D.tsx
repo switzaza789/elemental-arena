@@ -1,9 +1,44 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BoardCard, PlayerId } from '../types/game';
 import type { ArenaImpulseBus } from './ArenaVfx3D';
 import { getCachedCardTexture } from './cardTextureCache';
+import { SoftEmberParticles } from './ElementalAuraShader';
+
+let cachedFrozenShardsGeo: THREE.BufferGeometry | null = null;
+
+/**
+ * Merged 6-crystal low-poly 3D ice shard cluster ringing a frozen card (~120 tris, 1 draw call).
+ */
+function getFrozenShardsGeometry(): THREE.BufferGeometry {
+  if (cachedFrozenShardsGeo) return cachedFrozenShardsGeo;
+  const specs: Array<{ pos: [number, number, number]; rot: [number, number, number]; r: number; h: number }> = [
+    { pos: [-0.74, 0.24, -1.02], rot: [0.32, 0.2, 0.35], r: 0.14, h: 0.56 },
+    { pos: [0.74, 0.24, -1.02], rot: [0.32, -0.2, -0.35], r: 0.14, h: 0.56 },
+    { pos: [-0.74, 0.22, 1.02], rot: [-0.32, -0.2, 0.35], r: 0.13, h: 0.52 },
+    { pos: [0.74, 0.22, 1.02], rot: [-0.32, 0.2, -0.35], r: 0.13, h: 0.52 },
+    { pos: [-0.82, 0.18, 0.0], rot: [0.0, 0.1, 0.45], r: 0.11, h: 0.44 },
+    { pos: [0.82, 0.18, 0.0], rot: [0.0, -0.1, -0.45], r: 0.11, h: 0.44 },
+  ];
+  const parts = specs.map((s) => {
+    const g = new THREE.ConeGeometry(s.r, s.h, 5);
+    const m = new THREE.Matrix4().compose(
+      new THREE.Vector3(...s.pos),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(...s.rot)),
+      new THREE.Vector3(1, 1, 1)
+    );
+    g.applyMatrix4(m);
+    return g;
+  });
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  if (!merged) throw new Error('Failed to build frozen ice shards geometry');
+  cachedFrozenShardsGeo = merged;
+  return cachedFrozenShardsGeo;
+}
 
 interface Card3DProps {
   boardCard: BoardCard;
@@ -14,6 +49,8 @@ interface Card3DProps {
   displayedHp: number;
   isSelected: boolean;
   canAttack: boolean;
+  hasAttackedThisTurn?: boolean;
+  isPlayerTurn?: boolean;
   isValidTarget: boolean;
   isLunging: boolean;
   lungeMode?: 'melee' | 'ranged';
@@ -47,6 +84,8 @@ export const Card3D: React.FC<Card3DProps> = ({
   displayedHp,
   isSelected,
   canAttack,
+  hasAttackedThisTurn = false,
+  isPlayerTurn = false,
   isValidTarget,
   isLunging,
   lungeMode = 'melee',
@@ -307,6 +346,8 @@ export const Card3D: React.FC<Card3DProps> = ({
 
   const rimEmissiveIntensity = isSelected ? 1.25 : isValidTarget ? 1.35 : canAttack ? 0.65 : 0;
 
+  const frozenShardsGeo = useMemo(() => getFrozenShardsGeometry(), []);
+
   return (
     <group
       ref={groupRef}
@@ -370,20 +411,84 @@ export const Card3D: React.FC<Card3DProps> = ({
         />
       </mesh>
 
-      {/* Translucent Ice Crystal Prism when Frozen */}
+      {/* 3D Low-Poly Ice Crystal Shards + Frost Motes when Frozen (~120 tris, 1 draw call) */}
       {boardCard.frozenTurns > 0 && (
-        <mesh position={[0, 0.14, 0]}>
-          <boxGeometry args={[1.72, 0.24, 2.36]} />
-          <meshStandardMaterial
-            color="#7dd3fc"
-            transparent
-            opacity={0.32}
-            roughness={0.12}
-            metalness={0.25}
-            emissive="#38bdf8"
-            emissiveIntensity={0.45}
+        <group>
+          <mesh geometry={frozenShardsGeo}>
+            <meshStandardMaterial
+              color="#bae6fd"
+              emissive="#38bdf8"
+              emissiveIntensity={1.25}
+              transparent
+              opacity={0.78}
+              roughness={0.12}
+              metalness={0.22}
+              toneMapped={false}
+            />
+          </mesh>
+          <SoftEmberParticles
+            count={6}
+            area={[1.6, 0.9, 2.1]}
+            position={[0, 0.45, 0]}
+            size={0.12}
+            speed={0.45}
+            opacity={0.72}
+            color="#bae6fd"
           />
-        </mesh>
+          <Html
+            position={[0, 0.42, 0]}
+            center
+            distanceFactor={11}
+            style={{ pointerEvents: 'none' }}
+          >
+            <div className="pointer-events-none whitespace-nowrap rounded-full border border-[#7dd3fc] bg-[#082f49]/95 px-2 py-0.5 text-[10px] font-black text-[#e0f2fe] shadow-lg">
+              ❄️ แช่แข็ง
+            </div>
+          </Html>
+        </group>
+      )}
+
+      {/* Combat Clarity Status Badge (Ready to Attack / Summoning Sickness / Already Attacked / Enemy Target) */}
+      {boardCard.frozenTurns === 0 && owner === 'player' && isPlayerTurn && canAttack && (
+        <Html
+          position={[0, 0.36, -0.95]}
+          center
+          distanceFactor={11}
+          style={{ pointerEvents: 'none' }}
+        >
+          <div className="pointer-events-none animate-bounce whitespace-nowrap rounded-full border border-[#fde047] bg-[#064e3b]/95 px-2 py-0.5 text-[10px] font-black text-[#fef08a] shadow-[0_4px_12px_rgba(0,0,0,0.9)]">
+            ⚔️ ตีได้
+          </div>
+        </Html>
+      )}
+
+      {boardCard.frozenTurns === 0 &&
+        owner === 'player' &&
+        boardCard.card.type === 'attack' &&
+        !canAttack && (
+          <Html
+            position={[0, 0.28, -0.95]}
+            center
+            distanceFactor={11}
+            style={{ pointerEvents: 'none' }}
+          >
+            <div className="pointer-events-none whitespace-nowrap rounded-full border border-[#94a3b8]/60 bg-[#0f172a]/90 px-2 py-0.5 text-[9.5px] font-bold text-[#cbd5e1] shadow-md">
+              {hasAttackedThisTurn ? '✓ โจมตีแล้ว' : '💤 รอเทิร์นหน้า'}
+            </div>
+          </Html>
+        )}
+
+      {isValidTarget && (
+        <Html
+          position={[0, 0.45, 0]}
+          center
+          distanceFactor={10.5}
+          style={{ pointerEvents: 'none' }}
+        >
+          <div className="pointer-events-none animate-pulse whitespace-nowrap rounded-full border border-[#fda4af] bg-[#9f1239]/95 px-2.5 py-0.5 text-[10.5px] font-black text-white shadow-[0_4px_16px_rgba(225,29,72,0.85)]">
+            แตะเพื่อโจมตี
+          </div>
+        </Html>
       )}
     </group>
   );

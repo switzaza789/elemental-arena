@@ -287,6 +287,198 @@ export function getEffectiveAttack(
   return Math.max(0, atk);
 }
 
+export interface StatModifierSource {
+  label: string;
+  amount: number;
+}
+
+export interface CardStatBreakdown {
+  baseAtk: number;
+  totalAtk: number;
+  atkSources: StatModifierSource[];
+  baseDef: number;
+  totalDef: number;
+  defSources: StatModifierSource[];
+}
+
+export interface ActiveBuffLink {
+  owner: PlayerId;
+  fromSlot: SlotIndex;
+  toSlot: SlotIndex;
+  kind: 'atk' | 'def';
+  amount: number;
+  label: string;
+}
+
+/**
+ * Computes an exact human-readable Thai breakdown of a board card's effective ATK/DEF
+ * for tooltips and inspection modals.
+ */
+export function getCardStatBreakdown(
+  state: GameState,
+  ownerId: PlayerId,
+  slotIndex: SlotIndex
+): CardStatBreakdown {
+  const player = state.players[ownerId];
+  const boardCard = player.board[slotIndex].card;
+  if (!boardCard) {
+    return { baseAtk: 0, totalAtk: 0, atkSources: [], baseDef: 0, totalDef: 0, defSources: [] };
+  }
+
+  const atkSources: StatModifierSource[] = [];
+  const defSources: StatModifierSource[] = [];
+
+  if (boardCard.card.type === 'attack') {
+    const baseAtk = boardCard.card.atk;
+    if (boardCard.card.comboEffect?.kind === 'center_slot_multiplier' && slotIndex === 2) {
+      atkSources.push({
+        label: 'ช่องกลาง (×2)',
+        amount: baseAtk * (boardCard.card.comboEffect.multiplier - 1),
+      });
+    }
+    if (boardCard.bonusAtk !== 0) {
+      atkSources.push({ label: 'คอมโบลงสนาม', amount: boardCard.bonusAtk });
+    }
+    if (
+      boardCard.card.comboEffect?.kind === 'edge_slot_bonus' &&
+      (slotIndex === 0 || slotIndex === 4)
+    ) {
+      atkSources.push({ label: 'โบนัสช่องริม', amount: boardCard.card.comboEffect.bonusAtk });
+    }
+    if (boardCard.card.comboEffect?.kind === 'trap_count_bonus_atk') {
+      const trapCount = player.board.filter(
+        (s) => s.card && s.card.card.type === 'trap' && s.card.isFaceDown
+      ).length;
+      if (trapCount > 0) {
+        atkSources.push({
+          label: `กับดักคว่ำหน้า (${trapCount} ใบ)`,
+          amount: trapCount * boardCard.card.comboEffect.atkPerTrap,
+        });
+      }
+    }
+    if (player.hero.passiveEffect.kind === 'ally_attack_atk_bonus') {
+      atkSources.push({
+        label: `Passive ${player.hero.name}`,
+        amount: player.hero.passiveEffect.amount,
+      });
+    }
+    for (const adj of getAdjacentSlots(slotIndex)) {
+      const neighbor = player.board[adj].card;
+      if (neighbor && !neighbor.isFaceDown && neighbor.card.comboEffect?.kind === 'adjacent_atk_buff') {
+        atkSources.push({ label: neighbor.card.name, amount: neighbor.card.comboEffect.amount });
+      }
+    }
+    for (const slot of player.board) {
+      const auraCard = slot.card;
+      if (!auraCard || auraCard.isFaceDown) continue;
+      const eff = auraCard.card.comboEffect;
+      if (eff?.kind === 'blood_pact_draw' || eff?.kind === 'chain_draw_and_aura') {
+        atkSources.push({ label: auraCard.card.name, amount: eff.allyAtkAura });
+      }
+    }
+    if (player.tempAtkBuffThisTurn > 0) {
+      atkSources.push({ label: 'บัฟเทิร์นนี้', amount: player.tempAtkBuffThisTurn });
+    }
+    if (player.activeAtkDebuffThisTurn > 0) {
+      atkSources.push({ label: 'ดีบัฟลดพลัง', amount: -player.activeAtkDebuffThisTurn });
+    }
+
+    return {
+      baseAtk,
+      totalAtk: getEffectiveAttack(state, ownerId, slotIndex),
+      atkSources,
+      baseDef: 0,
+      totalDef: 0,
+      defSources,
+    };
+  }
+
+  if (boardCard.card.type === 'defense') {
+    const baseDef = boardCard.currentHp;
+    for (const adj of getAdjacentSlots(slotIndex)) {
+      const neighbor = player.board[adj].card;
+      if (neighbor && !neighbor.isFaceDown && neighbor.card.comboEffect?.kind === 'adjacent_def_buff') {
+        defSources.push({ label: neighbor.card.name, amount: neighbor.card.comboEffect.amount });
+      }
+    }
+    return {
+      baseAtk: 0,
+      totalAtk: 0,
+      atkSources,
+      baseDef,
+      totalDef: getEffectiveDefense(state, ownerId, slotIndex),
+      defSources,
+    };
+  }
+
+  return { baseAtk: 0, totalAtk: 0, atkSources, baseDef: 0, totalDef: 0, defSources };
+}
+
+/**
+ * Lists all active positional and aura buff links currently active on a player's board.
+ */
+export function getActiveBuffLinks(state: GameState, ownerId: PlayerId): ActiveBuffLink[] {
+  const board = state.players[ownerId].board;
+  const links: ActiveBuffLink[] = [];
+
+  for (const slot of board) {
+    const src = slot.card;
+    if (!src || src.isFaceDown || !src.card.comboEffect) continue;
+    const eff = src.card.comboEffect;
+
+    if (eff.kind === 'adjacent_atk_buff') {
+      for (const adj of getAdjacentSlots(slot.slotIndex)) {
+        const target = board[adj].card;
+        if (target && !target.isFaceDown && target.card.type === 'attack') {
+          links.push({
+            owner: ownerId,
+            fromSlot: slot.slotIndex,
+            toSlot: adj,
+            kind: 'atk',
+            amount: eff.amount,
+            label: `+${eff.amount} ATK`,
+          });
+        }
+      }
+    } else if (eff.kind === 'adjacent_def_buff') {
+      for (const adj of getAdjacentSlots(slot.slotIndex)) {
+        const target = board[adj].card;
+        if (target && !target.isFaceDown && target.card.type === 'defense') {
+          links.push({
+            owner: ownerId,
+            fromSlot: slot.slotIndex,
+            toSlot: adj,
+            kind: 'def',
+            amount: eff.amount,
+            label: `+${eff.amount} DEF`,
+          });
+        }
+      }
+    } else if (eff.kind === 'blood_pact_draw' || eff.kind === 'chain_draw_and_aura') {
+      for (const targetSlot of board) {
+        const target = targetSlot.card;
+        if (
+          target &&
+          targetSlot.slotIndex !== slot.slotIndex &&
+          !target.isFaceDown &&
+          target.card.type === 'attack'
+        ) {
+          links.push({
+            owner: ownerId,
+            fromSlot: slot.slotIndex,
+            toSlot: targetSlot.slotIndex,
+            kind: 'atk',
+            amount: eff.allyAtkAura,
+            label: `+${eff.allyAtkAura} ATK`,
+          });
+        }
+      }
+    }
+  }
+
+  return links;
+}
+
 export function getCardDisplayedHp(
   state: GameState,
   ownerId: PlayerId,

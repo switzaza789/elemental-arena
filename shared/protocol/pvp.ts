@@ -1,14 +1,15 @@
 import type { EngineEvent, GameAction } from '../engine';
 import type { GameState, HeroId, PlayerId } from '../types/game';
 
-export const PVP_TURN_TIMEOUT_MS = 45_000;
+export const PVP_TURN_TIMEOUT_MS = 90_000;
 export const PVP_RECONNECT_GRACE_MS = 30_000;
 
 export type ClientPvpMessage =
-  | { type: 'CREATE_ROOM'; heroId: HeroId }
-  | { type: 'JOIN_ROOM'; roomCode: string; heroId: HeroId }
+  | { type: 'CREATE_ROOM'; heroId: HeroId; deckCardIds?: string[] }
+  | { type: 'JOIN_ROOM'; roomCode: string; heroId: HeroId; deckCardIds?: string[] }
   | { type: 'RECONNECT'; roomCode: string; sessionToken: string }
   | { type: 'ACTION'; action: GameAction }
+  | { type: 'REQUEST_REMATCH' }
   | { type: 'PING' };
 
 export type ServerPvpMessage =
@@ -22,6 +23,12 @@ export type ServerPvpMessage =
       events: EngineEvent[];
       turnDeadlineMs: number;
       opponentConnected: boolean;
+      opponentHandCount: number;
+    }
+  | {
+      type: 'REMATCH_STATUS';
+      selfReady: boolean;
+      opponentReady: boolean;
     }
   | {
       type: 'OPPONENT_STATUS';
