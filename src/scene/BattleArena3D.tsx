@@ -16,7 +16,7 @@ import { ArenaEnvironment } from './ArenaEnvironment';
 import { ArenaVfx3D, type ArenaImpulseBus, type ArenaVfxItem } from './ArenaVfx3D';
 import { Card3D } from './Card3D';
 import { DiceRoll3D, type DiceRollState } from './DiceRoll3D';
-import { HeroModelViewer } from './HeroModelViewer';
+import { HeroStandee25D } from './HeroStandee25D';
 import { createRunicSlotTexture } from './textures';
 import { ScenePerfMonitor } from './ScenePerfMonitor';
 
@@ -706,20 +706,20 @@ function ArenaContent(props: BattleArena3DProps) {
         aiHeroPos={aiHeroPos}
       />
 
-      {/* AI 3D Sculpted Hero on North Obsidian Dais + 3D Floating Damage/Heal */}
+      {/* AI 2.5D Hero Standee on North Obsidian Dais + 3D Floating Damage/Heal */}
       <group position={aiHeroPos}>
-        <HeroModelViewer
+        <HeroStandee25D
           heroId={state.players.ai.hero.id}
+          element={state.players.ai.hero.element}
           ownerId="ai"
           impulseBus={impulseBus}
-          position={[0, 0, 0]}
-          rotation={[0, 0, 0]}
-          scale={isPortrait ? 0.9 : 1.05}
+          height={isPortrait ? 2.0 : 2.4}
+          billboard
+          showBattleAura
           isChargingSkill={castingHero === 'ai'}
           matchOutcome={
             state.phase === 'game_over' ? (state.winner === 'ai' ? 'victory' : 'defeat') : null
           }
-          hidePedestal
           isTargetable={canTargetEnemyHero}
           isMobile={isMobile}
           onClick={canTargetEnemyHero ? onClickEnemyHero3D : undefined}
@@ -760,21 +760,20 @@ function ArenaContent(props: BattleArena3DProps) {
         )}
       </group>
 
-      {/* Player 3D Sculpted Hero on Dedicated Left-Side Obsidian Dais + 3D Floating Damage/Heal */}
+      {/* Player 2.5D Hero Standee on Dedicated Left-Side Obsidian Dais + 3D Floating Damage/Heal */}
       <group position={playerHeroPos}>
-        <HeroModelViewer
+        <HeroStandee25D
           heroId={state.players.player.hero.id}
+          element={state.players.player.hero.element}
           ownerId="player"
           impulseBus={impulseBus}
-          equipment={props.playerEquipment}
-          position={[0, 0, 0]}
-          rotation={[0, isPortrait ? 0.38 : 0.72, 0]}
-          scale={isPortrait ? 0.88 : 1.12}
+          height={isPortrait ? 2.0 : 2.5}
+          billboard
+          showBattleAura
           isChargingSkill={castingHero === 'player'}
           matchOutcome={
             state.phase === 'game_over' ? (state.winner === 'player' ? 'victory' : 'defeat') : null
           }
-          hidePedestal
           isMobile={isMobile}
         />
         <ContactShadows
@@ -829,7 +828,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
         onPointerMissed={() => props.onBackgroundClick?.()}
         gl={{
           powerPreference: 'high-performance',
-          antialias: true,
+          antialias: !props.isMobile,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.0,
         }}
@@ -851,7 +850,7 @@ export const BattleArena3D: React.FC<BattleArena3DProps> = (props) => {
             <Vignette darkness={0.62} />
           </EffectComposer>
         )}
-        <ScenePerfMonitor />
+        <ScenePerfMonitor style={{ left: 320 }} />
       </Canvas>
     </div>
   );

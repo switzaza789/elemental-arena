@@ -1,6 +1,6 @@
-import React, { Suspense, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Environment, useTexture } from '@react-three/drei';
+import { ContactShadows, Environment } from '@react-three/drei';
 import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import type { HeroEquipmentSelection } from '../data/equipment';
@@ -11,10 +11,9 @@ import {
   getRadialEmberTexture,
   SoftEmberParticles,
 } from './ElementalAuraShader';
-import { createArenaMedallionTexture } from './textures';
+import { HeroStandee25D } from './HeroStandee25D';
 import { ScenePerfMonitor } from './ScenePerfMonitor';
-
-const HERO_IDS: HeroId[] = ['ignis', 'marina', 'terra', 'aero', 'umbra'];
+import { createArenaMedallionTexture } from './textures';
 
 const ELEMENT_PALETTE: Record<
   ElementType,
@@ -67,94 +66,6 @@ const LOBBY_ELEMENT_ATMOSPHERE: Record<
     daisTint: '#88749e',
   },
 };
-
-function HeroStandee25D({
-  heroId,
-  isCompact,
-  onHeroTap,
-}: {
-  heroId: HeroId;
-  isCompact: boolean;
-  onHeroTap?: () => void;
-}) {
-  const tex = useTexture(`/heroes/${heroId}.webp`);
-  const groupRef = useRef<THREE.Group>(null);
-  const matRef = useRef<THREE.MeshBasicMaterial>(null);
-  const enterRef = useRef(0);
-
-  useMemo(() => {
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    tex.needsUpdate = true;
-  }, [tex]);
-
-  useEffect(() => {
-    enterRef.current = 0;
-    if (groupRef.current) {
-      groupRef.current.position.set(0, -0.16, -0.2);
-      groupRef.current.scale.set(1, 1, 1);
-    }
-    if (matRef.current) {
-      matRef.current.opacity = 0;
-    }
-  }, [heroId]);
-
-  const { width, height } = useMemo(() => {
-    const img = tex.image as { width?: number; height?: number } | undefined;
-    const aspect =
-      img && img.width && img.height && img.height > 0 ? img.width / img.height : 0.72;
-    const h = isCompact ? 2.45 : 2.65;
-    return { width: h * aspect, height: h };
-  }, [tex, isCompact]);
-
-  useFrame(({ clock }, delta) => {
-    const dt = Math.min(delta, 0.05);
-    const t = clock.elapsedTime;
-    const ep = Math.min(1, enterRef.current + dt / 0.42);
-    enterRef.current = ep;
-    const eased = 1 - Math.pow(1 - ep, 3);
-    const enterLift = -0.16 * (1 - eased);
-    const enterZ = -0.2 * (1 - eased);
-
-    if (groupRef.current) {
-      const breath = Math.sin(t * 2.1);
-      // Pivot sits at boots (local y = 0) so breathing never lifts feet off the dais
-      groupRef.current.scale.y = 1 + breath * 0.012;
-      groupRef.current.position.y = Math.max(0, breath * 0.008) + enterLift;
-      groupRef.current.position.z = enterZ;
-    }
-    if (matRef.current) {
-      matRef.current.opacity = eased;
-    }
-  });
-
-  return (
-    <group ref={groupRef} position={[0, 0, 0]}>
-      <mesh
-        position={[0, height / 2, 0]}
-        onClick={(e) => {
-          e.stopPropagation();
-          onHeroTap?.();
-        }}
-        onPointerOver={() => {
-          document.body.style.cursor = 'pointer';
-        }}
-        onPointerOut={() => {
-          document.body.style.cursor = 'auto';
-        }}
-      >
-        <planeGeometry args={[width, height]} />
-        <meshBasicMaterial
-          ref={matRef}
-          map={tex}
-          transparent
-          alphaTest={0.05}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-    </group>
-  );
-}
 
 interface SanctuaryInteriorProps {
   heroId: HeroId;
@@ -257,7 +168,7 @@ function SanctuaryInterior({
         color={palette.rimColor}
       />
 
-      {/* 2.5D Parallax Hero Standee Stage */}
+      {/* Shared 2.5D Parallax Hero Standee Stage */}
       <group position={[altarX, -0.328, altarZ]}>
         {/* Soft elemental Rim Glow halo behind the standee */}
         <mesh position={[0, 1.4, -1.65]}>
@@ -283,9 +194,14 @@ function SanctuaryInterior({
           />
         </group>
 
-        <Suspense fallback={null}>
-          <HeroStandee25D heroId={heroId} isCompact={isCompact} onHeroTap={onHeroTap} />
-        </Suspense>
+        <HeroStandee25D
+          heroId={heroId}
+          element={element}
+          height={isCompact ? 2.45 : 2.65}
+          enableEntrance
+          isMobile={isCompact}
+          onClick={onHeroTap}
+        />
 
         <ContactShadows
           position={[0, 0.01, 0]}
@@ -352,12 +268,12 @@ function SanctuaryInterior({
 
       {/* Soft Radial-Gradient Background Ember Particles (reduced opacity) */}
       <SoftEmberParticles
-        count={isCompact ? 22 : 40}
+        count={isCompact ? 16 : 30}
         area={[9.5, 5.2, 6.5]}
         position={[altarX, 1.4, altarZ - 0.8]}
         size={isCompact ? 0.12 : 0.14}
         speed={0.28}
-        opacity={0.45}
+        opacity={0.42}
         color={palette.sparkColor}
       />
 
@@ -388,6 +304,8 @@ export const SanctuaryHeroScene: React.FC<SanctuaryHeroSceneProps> = ({
   forceShowcase,
   onHeroTap,
 }) => {
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 900;
+
   return (
     <div className="fixed inset-0 z-0 bg-[#090807]">
       <Canvas
@@ -396,7 +314,7 @@ export const SanctuaryHeroScene: React.FC<SanctuaryHeroSceneProps> = ({
         camera={{ position: [0.2, 1.32, 5.05], fov: 38, near: 0.1, far: 45 }}
         gl={{
           powerPreference: 'high-performance',
-          antialias: true,
+          antialias: !isMobile,
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.0,
         }}
@@ -414,7 +332,3 @@ export const SanctuaryHeroScene: React.FC<SanctuaryHeroSceneProps> = ({
     </div>
   );
 };
-
-HERO_IDS.forEach((id) => {
-  useTexture.preload(`/heroes/${id}.webp`);
-});

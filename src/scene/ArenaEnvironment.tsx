@@ -36,8 +36,8 @@ function createRoundedSlabGeometry(
     bevelEnabled: bevelSize > 0,
     bevelThickness: bevelSize,
     bevelSize,
-    bevelSegments: 2,
-    curveSegments: 18,
+    bevelSegments: 1,
+    curveSegments: 10,
   });
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, -height / 2 + bevelSize, 0);
@@ -51,7 +51,7 @@ function createRoundedCapGeometry(
   radius: number
 ): THREE.ShapeGeometry {
   const shape = buildRoundedRectShape(width, depth, radius);
-  const geo = new THREE.ShapeGeometry(shape, 20);
+  const geo = new THREE.ShapeGeometry(shape, 10);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   // Normalize planar UVs to [0, 1] so boardSlatePbr tiles seamlessly
@@ -73,15 +73,15 @@ function createRoundedFrameGeometry(
   innerRadius: number
 ): THREE.ExtrudeGeometry {
   const shape = buildRoundedRectShape(outerW, outerD, outerRadius);
-  const holePath = new THREE.Path(buildRoundedRectShape(innerW, innerD, innerRadius).getPoints(20));
+  const holePath = new THREE.Path(buildRoundedRectShape(innerW, innerD, innerRadius).getPoints(10));
   shape.holes.push(holePath);
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: Math.max(0.01, height - 0.04),
     bevelEnabled: true,
     bevelThickness: 0.02,
     bevelSize: 0.02,
-    bevelSegments: 2,
-    curveSegments: 20,
+    bevelSegments: 1,
+    curveSegments: 10,
   });
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, -height / 2 + 0.02, 0);
