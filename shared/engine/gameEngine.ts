@@ -13,6 +13,7 @@ import {
   type SlotIndex,
 } from '../types/game';
 import {
+  addHeroShieldMutable,
   appendLog,
   applyDamageToHeroMutable,
   checkWinConditionMutable,
@@ -26,6 +27,8 @@ import {
   nextEngineId,
   resolveArmorBurstMutable,
   setBanner,
+  SUDDEN_DEATH_DAMAGE,
+  SUDDEN_DEATH_TURN,
   type EngineActionResult,
   type EngineEvent,
 } from './combatResolver';
@@ -93,6 +96,7 @@ function createPlayerState(
     hp: hero.maxHp,
     maxHp: hero.maxHp,
     shield: 0,
+    fatigueCount: 0,
     mana: GAME_CONFIG.INITIAL_MANA,
     maxMana: GAME_CONFIG.INITIAL_MANA,
     heroSkillUsedThisTurn: false,
@@ -361,7 +365,7 @@ export function playCard(
         );
         if (ownTrapSlot && ownTrapSlot.card) {
           const blownTrap = destroyBoardCardMutable(state, playerId, ownTrapSlot.slotIndex);
-          const drawn = drawCardsMutable(state, playerId, eff.drawCards);
+          const drawn = drawCardsMutable(state, playerId, eff.drawCards, events);
           player.mana = Math.min(GAME_CONFIG.MAX_MANA, player.mana + eff.gainMana);
 
           events.push({
@@ -410,7 +414,7 @@ export function playCard(
 
       case 'chain_draw_and_aura': {
         if (cardsPlayedBefore >= eff.requiredCardsPlayed) {
-          const drawn = drawCardsMutable(state, playerId, eff.drawCards);
+          const drawn = drawCardsMutable(state, playerId, eff.drawCards, events);
           setBanner(
             state,
             events,
@@ -436,7 +440,7 @@ export function playCard(
           caster: playerId,
           target: { kind: 'hero', owner: playerId },
         });
-        const drawn = drawCardsMutable(state, playerId, eff.drawCards);
+        const drawn = drawCardsMutable(state, playerId, eff.drawCards, events);
         setBanner(
           state,
           events,
@@ -486,26 +490,19 @@ export function playCard(
           caster: playerId,
           target: { kind: 'hero', owner: playerId },
         });
-        player.shield += eff.shieldAmount;
-        events.push({
-          kind: 'floating_number',
-          target: { kind: 'hero', owner: playerId },
-          value: eff.shieldAmount,
-          tone: 'shield',
-          label: `+${eff.shieldAmount} Shield`,
-        });
+        const { added } = addHeroShieldMutable(state, playerId, eff.shieldAmount, events);
         setBanner(
           state,
           events,
           'combo',
           'Risk & Reward: หนามโลหิต!',
-          `เสีย ${eff.selfDamage} HP เพื่อสร้างเกราะ +${eff.shieldAmount} Shield!`
+          `เสีย ${eff.selfDamage} HP เพื่อสร้างเกราะ +${added} Shield!`
         );
         appendLog(
           state,
           playerId,
           'combo',
-          `Risk & Reward! "${card.name}" เสีย ${eff.selfDamage} HP รับเกราะ +${eff.shieldAmount} Shield`
+          `Risk & Reward! "${card.name}" เสีย ${eff.selfDamage} HP รับเกราะ +${added} Shield`
         );
         break;
       }
@@ -616,8 +613,39 @@ export function endTurn(prevState: GameState): EngineActionResult {
     }
   }
 
-  // Start-of-turn draw: 2 cards
-  drawCardsMutable(state, nextPlayerId, GAME_CONFIG.DRAW_PER_TURN);
+  // Sudden Death: from Turn 25 onward, burn 300 HP bypassing shield at start of turn
+  if (state.turnNumber >= SUDDEN_DEATH_TURN) {
+    if (state.turnNumber === SUDDEN_DEATH_TURN) {
+      setBanner(
+        state,
+        events,
+        'trap',
+        '🔥 SUDDEN DEATH!',
+        `ตั้งแต่เทิร์น ${SUDDEN_DEATH_TURN} เป็นต้นไป เผา HP ทะลุเกราะ ${SUDDEN_DEATH_DAMAGE}/เทิร์น!`
+      );
+    }
+    applyDamageToHeroMutable(
+      state,
+      nextPlayerId,
+      SUDDEN_DEATH_DAMAGE,
+      events,
+      true,
+      `-${SUDDEN_DEATH_DAMAGE} เผาไหม้!`
+    );
+    appendLog(
+      state,
+      nextPlayerId,
+      'system',
+      `🔥 SUDDEN DEATH เทิร์น ${state.turnNumber}: ${nextPlayer.hero.name} โดนเผาไหม้ -${SUDDEN_DEATH_DAMAGE} HP (ทะลุเกราะ)`
+    );
+    checkWinConditionMutable(state);
+    if (state.phase === 'game_over') {
+      return { state, events, ok: true };
+    }
+  }
+
+  // Start-of-turn draw: 2 cards (triggers Fatigue Damage if deck is empty)
+  drawCardsMutable(state, nextPlayerId, GAME_CONFIG.DRAW_PER_TURN, events);
 
   appendLog(
     state,

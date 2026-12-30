@@ -72,7 +72,8 @@ export const HEROES: readonly Hero[] = [
       amount: 150,
     },
     activeName: 'เกราะปฐพี',
-    activeDescription: 'เพิ่มเกราะ +500 Shield ให้ฮีโร่หลักทันที',
+    activeDescription:
+      'เพิ่มเกราะ +500 Shield (สูงสุด 1,200) • หากเกราะเต็ม/เกินเพดาน แปลงส่วนเกินยิง 250 DMG ใส่ฮีโร่ศัตรูทันที',
     activeManaCost: GAME_CONFIG.HERO_SKILL_MANA_COST,
     activeTargetType: 'none',
     activeEffect: {

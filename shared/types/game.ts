@@ -172,6 +172,8 @@ export interface PlayerState {
   hp: number;
   maxHp: number;
   shield: number;
+  /** Number of empty-deck fatigue draws suffered by this player (deals fatigueCount * 200 true damage) */
+  fatigueCount: number;
   mana: number;
   maxMana: number;
   heroSkillUsedThisTurn: boolean;

@@ -13,6 +13,13 @@ import {
   type SlotIndex,
 } from '../types/game';
 
+export const MAX_HERO_SHIELD = 1200;
+export const FATIGUE_STEP_DAMAGE = 200;
+export const OVERKILL_RATIO = 0.5;
+export const SUDDEN_DEATH_TURN = 25;
+export const SUDDEN_DEATH_DAMAGE = 300;
+export const TERRA_OVERFLOW_DAMAGE = 250;
+
 export type ElementalVfxKind =
   | 'fire_meteor'
   | 'frost_prison'
@@ -138,15 +145,33 @@ export function setBanner(
 export function drawCardsMutable(
   state: GameState,
   playerId: PlayerId,
-  count: number
+  count: number,
+  events?: EngineEvent[]
 ): CardInstance[] {
   const player = state.players[playerId];
   const drawn: CardInstance[] = [];
 
   for (let i = 0; i < count; i += 1) {
     if (player.deck.length === 0) {
-      appendLog(state, playerId, 'system', `${player.hero.name} ไม่เหลือการ์ดในเด็คให้จั่วแล้ว`);
-      break;
+      player.fatigueCount += 1;
+      const fatigueDmg = player.fatigueCount * FATIGUE_STEP_DAMAGE;
+      applyDamageToHeroMutable(
+        state,
+        playerId,
+        fatigueDmg,
+        events ?? [],
+        true,
+        `-${fatigueDmg} หมดกอง!`
+      );
+      appendLog(
+        state,
+        playerId,
+        'system',
+        `หมดกองครั้งที่ ${player.fatigueCount}! ${player.hero.name} โดนดาเมจหมดกอง -${fatigueDmg} HP (ทะลุเกราะ)`
+      );
+      checkWinConditionMutable(state);
+      if (state.phase === 'game_over') break;
+      continue;
     }
     const nextCard = player.deck.shift()!;
     if (player.hand.length >= GAME_CONFIG.MAX_HAND_SIZE) {
@@ -164,6 +189,33 @@ export function drawCardsMutable(
   }
 
   return drawn;
+}
+
+export function addHeroShieldMutable(
+  state: GameState,
+  ownerId: PlayerId,
+  amount: number,
+  events: EngineEvent[]
+): { added: number; overflow: number } {
+  if (amount <= 0) return { added: 0, overflow: 0 };
+  const player = state.players[ownerId];
+  const before = player.shield;
+  const next = Math.min(MAX_HERO_SHIELD, before + amount);
+  const added = Math.max(0, next - before);
+  const overflow = Math.max(0, before + amount - MAX_HERO_SHIELD);
+  player.shield = next;
+
+  if (added > 0) {
+    events.push({
+      kind: 'floating_number',
+      target: { kind: 'hero', owner: ownerId },
+      value: added,
+      tone: 'shield',
+      label: `+${added} Shield`,
+    });
+  }
+
+  return { added, overflow };
 }
 
 export function getCardEffectiveManaCost(state: GameState, playerId: PlayerId, card: Card): number {
@@ -537,7 +589,8 @@ export function applyDamageToHeroMutable(
   targetOwner: PlayerId,
   rawDamage: number,
   events: EngineEvent[],
-  ignoreShield = false
+  ignoreShield = false,
+  customLabel?: string
 ): { shieldAbsorbed: number; hpDamage: number } {
   if (rawDamage <= 0) return { shieldAbsorbed: 0, hpDamage: 0 };
 
@@ -559,7 +612,9 @@ export function applyDamageToHeroMutable(
     target: { kind: 'hero', owner: targetOwner },
     value: rawDamage,
     tone: 'damage',
-    label: shieldAbsorbed > 0 && hpDamage === 0 ? `เกราะรับ -${shieldAbsorbed}` : `-${rawDamage}`,
+    label:
+      customLabel ??
+      (shieldAbsorbed > 0 && hpDamage === 0 ? `เกราะรับ -${shieldAbsorbed}` : `-${rawDamage}`),
   });
 
   if (rawDamage >= 600) {
@@ -753,7 +808,7 @@ function triggerFirstTrapOnAttackMutable(
 
   if (eff?.kind === 'trap_damage_and_draw') {
     applyDamageToHeroMutable(state, attackerOwner, eff.damage, events);
-    drawCardsMutable(state, defenderId, eff.drawCards);
+    drawCardsMutable(state, defenderId, eff.drawCards, events);
     appendLog(
       state,
       defenderId,
@@ -912,10 +967,10 @@ export function resolveAttack(
   } else {
     const defenderCard = state.players[defenderId].board[target.slotIndex].card;
     if (defenderCard) {
+      const targetType = defenderCard.card.type;
+      const targetHpBefore = defenderCard.currentHp;
       const counterAtk =
-        defenderCard.card.type === 'attack'
-          ? getEffectiveAttack(state, defenderId, target.slotIndex)
-          : 0;
+        targetType === 'attack' ? getEffectiveAttack(state, defenderId, target.slotIndex) : 0;
 
       appendLog(
         state,
@@ -924,7 +979,36 @@ export function resolveAttack(
         `"${activeAttacker.card.name}" (${attackerAtk} ATK) ปะทะ "${defenderCard.card.name}" (ช่อง ${target.slotIndex + 1})`
       );
 
-      damageBoardCardMutable(state, defenderId, target.slotIndex, attackerAtk, events);
+      const destroyed = damageBoardCardMutable(
+        state,
+        defenderId,
+        target.slotIndex,
+        attackerAtk,
+        events
+      );
+
+      // Overkill 50% pierces to enemy hero when destroying non-Defense cards (Guard blocks 100%)
+      if (destroyed && targetType !== 'defense' && attackerAtk > targetHpBefore) {
+        const excess = attackerAtk - targetHpBefore;
+        const overkillDmg = Math.floor(excess * OVERKILL_RATIO);
+        if (overkillDmg > 0) {
+          const { shieldAbsorbed, hpDamage } = applyDamageToHeroMutable(
+            state,
+            defenderId,
+            overkillDmg,
+            events,
+            false,
+            `-${overkillDmg} ทะลุ!`
+          );
+          appendLog(
+            state,
+            attackerOwner,
+            'combat',
+            `Overkill ทะลุ! ดาเมจส่วนเกิน ${overkillDmg} พุ่งเข้าฮีโร่ ${state.players[defenderId].hero.name}` +
+              (shieldAbsorbed > 0 ? ` (เกราะรับ ${shieldAbsorbed}, เข้า HP ${hpDamage})` : '')
+          );
+        }
+      }
 
       // Mutual counter-damage if attacking an enemy Attack card
       if (counterAtk > 0) {
@@ -1163,31 +1247,47 @@ export function resolveHeroActiveSkill(
     }
 
     case 'gain_hero_shield': {
-      activePlayer.shield += effect.shieldAmount;
+      const { added, overflow } = addHeroShieldMutable(
+        state,
+        playerId,
+        effect.shieldAmount,
+        events
+      );
       events.push({
         kind: 'elemental_vfx',
         vfx: 'earth_dome',
         caster: playerId,
         target: { kind: 'hero', owner: playerId },
       });
-      events.push({
-        kind: 'floating_number',
-        target: { kind: 'hero', owner: playerId },
-        value: effect.shieldAmount,
-        tone: 'shield',
-        label: `+${effect.shieldAmount} Shield`,
-      });
-      appendLog(
-        state,
-        playerId,
-        'skill',
-        `${activePlayer.hero.name} ใช้ "${activePlayer.hero.activeName}" เพิ่มเกราะ +${effect.shieldAmount} Shield`
-      );
+      if (overflow > 0) {
+        events.push({
+          kind: 'elemental_vfx',
+          vfx: 'armor_burst_beam',
+          caster: playerId,
+          target: { kind: 'hero', owner: defenderId },
+        });
+        applyDamageToHeroMutable(state, defenderId, TERRA_OVERFLOW_DAMAGE, events);
+        appendLog(
+          state,
+          playerId,
+          'skill',
+          `${activePlayer.hero.name} ใช้ "${activePlayer.hero.activeName}"` +
+            (added > 0 ? ` เพิ่มเกราะ +${added} (เต็มเพดาน ${MAX_HERO_SHIELD})` : ` เกราะเต็ม ${MAX_HERO_SHIELD} อยู่แล้ว`) +
+            ` แปลงพลังส่วนเกินยิง ${TERRA_OVERFLOW_DAMAGE} DMG ใส่ฮีโร่ ${enemyPlayer.hero.name}!`
+        );
+      } else {
+        appendLog(
+          state,
+          playerId,
+          'skill',
+          `${activePlayer.hero.name} ใช้ "${activePlayer.hero.activeName}" เพิ่มเกราะ +${added} Shield (${activePlayer.shield}/${MAX_HERO_SHIELD})`
+        );
+      }
       break;
     }
 
     case 'draw_and_temp_atk_buff': {
-      const drawn = drawCardsMutable(state, playerId, effect.drawCards);
+      const drawn = drawCardsMutable(state, playerId, effect.drawCards, events);
       activePlayer.tempAtkBuffThisTurn += effect.atkBonus;
       events.push({
         kind: 'elemental_vfx',

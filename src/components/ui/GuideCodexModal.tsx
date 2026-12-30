@@ -262,6 +262,57 @@ export const GuideCodexModal: React.FC<GuideCodexModalProps> = ({ open, onClose 
                   </div>
                 </div>
               </section>
+
+              <section>
+                <h3 className="font-serif-th mb-3 flex items-center gap-1.5 text-sm font-extrabold text-[#f4d88c]">
+                  <Flame className="h-4 w-4 text-[#f43f5e]" /> กติกาสมดุล &amp; ระบบเร่งปิดเกม
+                </h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-[#c084fc]/35 bg-[#1c1026]/85 p-3.5">
+                    <div className="text-xs font-bold text-[#e9d5ff]">
+                      1. ดาเมจหมดกอง (Fatigue Damage)
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#e2d4f0]">
+                      เมื่อกองการ์ดเหลือ <strong className="text-white">0 ใบ</strong> แล้วต้องจั่วการ์ด
+                      จะโดนดาเมจ<strong className="text-rose-300">ทะลุเกราะ</strong>แรงขึ้นทีละ 200 ต่อครั้ง
+                      (200 → 400 → 600 → 800...) จนจบเกม
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#f59e0b]/35 bg-[#22190c]/85 p-3.5">
+                    <div className="text-xs font-bold text-[#fde68a]">
+                      2. เพดานเกราะสูงสุด 1,200 + สกิล Terra
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#f3e3c3]">
+                      ฮีโร่สะสมเกราะได้สูงสุด <strong className="text-white">1,200 Shield</strong> •
+                      หาก <strong className="text-[#fcd34d]">Terra</strong> กดใช้สกิลตอนเกราะเต็มหรือเกินเพดาน
+                      จะแปลงส่วนเกินยิง <strong className="text-rose-300">250 DMG</strong> ใส่ฮีโร่ศัตรูทันที
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#f43f5e]/35 bg-[#241016]/85 p-3.5">
+                    <div className="text-xs font-bold text-[#fda4af]">
+                      3. Overkill 50% ทะลุฮีโร่ (Guard กันได้ 100%)
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#f5d7dc]">
+                      เมื่อตีทำลายการ์ดโจมตี/บัฟศัตรู ดาเมจส่วนเกิน <strong className="text-white">50%</strong>{' '}
+                      จะพุ่งทะลุเข้าฮีโร่ศัตรูทันที • ยกเว้นตี<strong className="text-sky-300">การ์ดป้องกัน (GUARD)</strong>{' '}
+                      ที่จะบล็อกดาเมจส่วนเกินได้ <strong className="text-white">100%</strong>
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#ef4444]/40 bg-[#2b0d10]/85 p-3.5">
+                    <div className="text-xs font-bold text-[#fca5a5]">
+                      4. Sudden Death (ตั้งแต่เทิร์น 25)
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#fee2e2]">
+                      เมื่อเกมยืดเยื้อถึง<strong className="text-white">เทิร์น 25 เป็นต้นไป</strong>{' '}
+                      ต้นเทิร์นของฝั่งที่ได้เล่นจะโดนไฟเผา <strong className="text-rose-300">300 HP ทะลุเกราะ</strong>{' '}
+                      ทุกเทิร์นเพื่อตัดสินผู้ชนะ
+                    </p>
+                  </div>
+                </div>
+              </section>
             </div>
           )}
 

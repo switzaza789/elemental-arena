@@ -30,6 +30,8 @@ import {
   getEffectiveDefense,
   getValidAttackTargets,
   hasDefenseGuard,
+  SUDDEN_DEATH_DAMAGE,
+  SUDDEN_DEATH_TURN,
   type ActiveBuffLink,
   type CombatTarget,
   type ElementalVfxKind,
@@ -356,6 +358,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
 
           if (ev.tone === 'heal') sfx.playHeal();
           else if (ev.tone === 'shield') sfx.playShieldGain();
+          if (ev.label?.includes('หมดกอง')) {
+            flashError(`⚠️ การ์ดหมดกอง! โดนดาเมจทะลุเกราะ ${ev.label}`);
+          }
 
           if (ev.target.kind === 'hero') {
             const owner = ev.target.owner;
@@ -430,7 +435,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         }
       }
     },
-    [gameState.players, prefersReducedMotion, spawnVfx, triggerHeroCastShowcase]
+    [flashError, gameState.players, prefersReducedMotion, spawnVfx, triggerHeroCastShowcase]
   );
 
   // Exact 2-Beat Combat Orchestrator:
@@ -1326,37 +1331,44 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           </div>
         </div>
 
-        {/* PROMINENT 1:30 (90s) TURN TIMER + REAL-TIME PROGRESS BAR */}
+        {/* PROMINENT 1:30 (90s) TURN TIMER + REAL-TIME PROGRESS BAR + SUDDEN DEATH BADGE */}
         {!isDiceActive && gameState.phase === 'playing' && pvpTurnDeadlineMs > 0 && (
-          <div
-            className={`pointer-events-none fixed left-1/2 top-2 z-30 flex -translate-x-1/2 flex-col items-center rounded-xl border px-3 py-1 shadow-xl backdrop-blur-md transition-colors ${
-              pvpSecondsLeft <= 15
-                ? 'animate-pulse border-rose-500 bg-[#3a0a12]/95 text-rose-200 shadow-[0_0_24px_rgba(244,63,94,0.65)]'
-                : 'border-[#c89b3c]/60 bg-[#120f15]/90 text-[#f5e3b3]'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold tracking-wider uppercase opacity-80">
-                {isPlayerTurn ? 'เวลาเทิร์นคุณ' : `เวลา${opponentLabel}`}
-              </span>
-              <span
-                className={`font-display font-black tabular-nums leading-none ${
-                  pvpSecondsLeft <= 10 ? 'text-xl sm:text-2xl text-rose-300' : 'text-sm sm:text-base'
-                }`}
-              >
-                {formatTurnClock(pvpSecondsLeft)}
-              </span>
+          <div className="pointer-events-none fixed left-1/2 top-2 z-30 flex -translate-x-1/2 flex-col items-center gap-1">
+            <div
+              className={`flex flex-col items-center rounded-xl border px-3 py-1 shadow-xl backdrop-blur-md transition-colors ${
+                pvpSecondsLeft <= 15
+                  ? 'animate-pulse border-rose-500 bg-[#3a0a12]/95 text-rose-200 shadow-[0_0_24px_rgba(244,63,94,0.65)]'
+                  : 'border-[#c89b3c]/60 bg-[#120f15]/90 text-[#f5e3b3]'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold tracking-wider uppercase opacity-80">
+                  {isPlayerTurn ? 'เวลาเทิร์นคุณ' : `เวลา${opponentLabel}`}
+                </span>
+                <span
+                  className={`font-display font-black tabular-nums leading-none ${
+                    pvpSecondsLeft <= 10 ? 'text-xl sm:text-2xl text-rose-300' : 'text-sm sm:text-base'
+                  }`}
+                >
+                  {formatTurnClock(pvpSecondsLeft)}
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 w-28 sm:w-36 overflow-hidden rounded-full bg-black/60">
+                <div
+                  className={`h-full transition-all duration-300 ${
+                    pvpSecondsLeft <= 15 ? 'bg-rose-500' : 'bg-[#e5bd66]'
+                  }`}
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (pvpSecondsLeft / TURN_TIMER_SECONDS) * 100))}%`,
+                  }}
+                />
+              </div>
             </div>
-            <div className="mt-1 h-1.5 w-28 sm:w-36 overflow-hidden rounded-full bg-black/60">
-              <div
-                className={`h-full transition-all duration-300 ${
-                  pvpSecondsLeft <= 15 ? 'bg-rose-500' : 'bg-[#e5bd66]'
-                }`}
-                style={{
-                  width: `${Math.max(0, Math.min(100, (pvpSecondsLeft / TURN_TIMER_SECONDS) * 100))}%`,
-                }}
-              />
-            </div>
+            {gameState.turnNumber >= SUDDEN_DEATH_TURN && (
+              <div className="animate-pulse rounded-full border border-rose-500/80 bg-[#3b0a12]/95 px-3 py-0.5 text-[10.5px] font-extrabold text-rose-200 shadow-[0_0_16px_rgba(244,63,94,0.6)] whitespace-nowrap">
+                🔥 SUDDEN DEATH — เผา HP ทะลุเกราะ {SUDDEN_DEATH_DAMAGE}/เทิร์น!
+              </div>
+            )}
           </div>
         )}
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCardById, STANDARD_DECK_COUNT } from '../../data/cards';
+import { CARD_MAP, getCardById, STANDARD_DECK_COUNT } from '../../data/cards';
 import {
   createInitialGameState,
   endTurn,
@@ -7,11 +7,15 @@ import {
   getEffectiveAttack,
   getEffectiveDefense,
   getValidAttackTargets,
+  MAX_HERO_SHIELD,
   playCard,
   resolveAttack,
   resolveHeroActiveSkill,
   runAiFullTurn,
   sacrificeBoardCard,
+  SUDDEN_DEATH_DAMAGE,
+  SUDDEN_DEATH_TURN,
+  TERRA_OVERFLOW_DAMAGE,
 } from '../index';
 import type { CardInstance, GameState } from '../../types/game';
 
@@ -270,5 +274,152 @@ describe('Elemental Arena Pure Game Engine', () => {
 
     const nextTurn = resolveAttack(state, 'player', 0, { kind: 'hero' });
     expect(nextTurn.ok).toBe(true);
+  });
+
+  it('Balance #1: Fatigue deals scaling 200 -> 400 -> 600 true damage bypassing shield and can end the game', () => {
+    let state = createInitialGameState('terra', 'ignis', makeSeededRng(31), 'ai');
+    state.players.player.deck = [];
+    state.players.player.shield = MAX_HERO_SHIELD;
+    state.players.player.hp = 1000;
+
+    // Ending AI's turn starts Player's turn -> draws 2 cards from empty deck -> 200 + 400 = 600 true DMG
+    const turn1 = endTurn(state);
+    expect(turn1.ok).toBe(true);
+    state = turn1.state;
+    expect(state.players.player.fatigueCount).toBe(2);
+    expect(state.players.player.shield).toBe(MAX_HERO_SHIELD); // Shield untouched (bypassed)
+    expect(state.players.player.hp).toBe(400); // 1000 - 200 - 400
+    expect(
+      turn1.events.some((e) => e.kind === 'floating_number' && e.label === '-200 หมดกอง!')
+    ).toBe(true);
+    expect(
+      turn1.events.some((e) => e.kind === 'floating_number' && e.label === '-400 หมดกอง!')
+    ).toBe(true);
+
+    // Next cycle: end player turn -> end AI turn -> Player draws from empty deck -> 3rd fatigue = 600 DMG -> lethal!
+    state = endTurn(state).state;
+    const lethalTurn = endTurn(state);
+    expect(lethalTurn.state.players.player.fatigueCount).toBe(3);
+    expect(lethalTurn.state.players.player.hp).toBe(0);
+    expect(lethalTurn.state.players.player.shield).toBe(MAX_HERO_SHIELD);
+    expect(lethalTurn.state.phase).toBe('game_over');
+    expect(lethalTurn.state.winner).toBe('ai');
+  });
+
+  it('Balance #2: Caps hero shield at 1,200 and Terra skill converts overflow into 250 DMG to enemy hero', () => {
+    let state = createInitialGameState('terra', 'ignis', makeSeededRng(32), 'player');
+    state.players.player.mana = 10;
+    state.players.player.shield = 1000;
+    const enemyHpBefore = state.players.ai.hp;
+
+    // 1000 + 500 -> capped at 1200, overflow > 0 -> fires 250 DMG at enemy hero
+    const res1 = resolveHeroActiveSkill(state, 'player');
+    expect(res1.ok).toBe(true);
+    state = res1.state;
+    expect(state.players.player.shield).toBe(MAX_HERO_SHIELD);
+    expect(state.players.ai.hp).toBe(enemyHpBefore - TERRA_OVERFLOW_DAMAGE);
+
+    // Already at 1,200 cap -> stays 1,200 and fires another 250 DMG
+    state.players.player.heroSkillUsedThisTurn = false;
+    state.players.player.mana = 10;
+    const res2 = resolveHeroActiveSkill(state, 'player');
+    expect(res2.ok).toBe(true);
+    expect(res2.state.players.player.shield).toBe(MAX_HERO_SHIELD);
+    expect(res2.state.players.ai.hp).toBe(enemyHpBefore - TERRA_OVERFLOW_DAMAGE * 2);
+  });
+
+  it('Balance #3: Overkill deals 50% excess damage to enemy hero on Attack/Buff kills, but 0% on Guard kills', () => {
+    // Case A: Attacking an enemy Attack card with excess damage -> 50% overkill pierces to enemy hero
+    const stateA = createInitialGameState('ignis', 'marina', makeSeededRng(33), 'player');
+    const spear = CARD_MAP.atk_center_spear; // 500 * 2 at slot 2 + 75 Ignis passive = 1075 ATK
+    const enemyAtk = CARD_MAP.atk_vanguard_blade;
+    stateA.players.player.board[2].card = {
+      instanceId: 'p_spear',
+      card: spear,
+      owner: 'player',
+      slotIndex: 2,
+      currentHp: spear.hp,
+      maxHp: spear.hp,
+      bonusAtk: 0,
+      canAttack: true,
+      frozenTurns: 0,
+      isFaceDown: false,
+    };
+    stateA.players.ai.board[0].card = {
+      instanceId: 'ai_van',
+      card: enemyAtk,
+      owner: 'ai',
+      slotIndex: 0,
+      currentHp: 300,
+      maxHp: 300,
+      bonusAtk: 0,
+      canAttack: false,
+      frozenTurns: 0,
+      isFaceDown: false,
+    };
+    const enemyHpBeforeA = stateA.players.ai.hp;
+    const effectiveAtk = getEffectiveAttack(stateA, 'player', 2);
+    const expectedOverkill = Math.floor((effectiveAtk - 300) * 0.5);
+    const resA = resolveAttack(stateA, 'player', 2, { kind: 'slot', slotIndex: 0 });
+    expect(resA.ok).toBe(true);
+    expect(expectedOverkill).toBeGreaterThan(0);
+    expect(resA.state.players.ai.board[0].card).toBeNull();
+    expect(resA.state.players.ai.hp).toBe(enemyHpBeforeA - expectedOverkill);
+    expect(
+      resA.events.some(
+        (e) => e.kind === 'floating_number' && e.label === `-${expectedOverkill} ทะลุ!`
+      )
+    ).toBe(true);
+
+    // Case B: Attacking an enemy Defense (Guard) card with excess damage -> 0 overkill (blocked 100%)
+    const stateB = createInitialGameState('ignis', 'marina', makeSeededRng(34), 'player');
+    const guard = CARD_MAP.def_iron_wall;
+    stateB.players.player.board[2].card = {
+      instanceId: 'p_spear_b',
+      card: spear,
+      owner: 'player',
+      slotIndex: 2,
+      currentHp: spear.hp,
+      maxHp: spear.hp,
+      bonusAtk: 0,
+      canAttack: true,
+      frozenTurns: 0,
+      isFaceDown: false,
+    };
+    stateB.players.ai.board[0].card = {
+      instanceId: 'ai_guard',
+      card: guard,
+      owner: 'ai',
+      slotIndex: 0,
+      currentHp: 200,
+      maxHp: guard.def,
+      bonusAtk: 0,
+      canAttack: false,
+      frozenTurns: 0,
+      isFaceDown: false,
+    };
+    const enemyHpBeforeB = stateB.players.ai.hp;
+    const resB = resolveAttack(stateB, 'player', 2, { kind: 'slot', slotIndex: 0 });
+    expect(resB.ok).toBe(true);
+    expect(resB.state.players.ai.board[0].card).toBeNull();
+    expect(resB.state.players.ai.hp).toBe(enemyHpBeforeB); // 0 overkill!
+  });
+
+  it('Balance #4: Sudden Death at Turn 25+ deals 300 true damage bypassing shield at start of turn', () => {
+    const state = createInitialGameState('terra', 'ignis', makeSeededRng(35), 'ai');
+    state.turnNumber = SUDDEN_DEATH_TURN - 1; // 24 -> ending AI turn enters Turn 25
+    state.players.player.shield = MAX_HERO_SHIELD;
+    const hpBefore = state.players.player.hp;
+
+    const res = endTurn(state);
+    expect(res.ok).toBe(true);
+    expect(res.state.turnNumber).toBe(SUDDEN_DEATH_TURN);
+    expect(res.state.players.player.shield).toBe(MAX_HERO_SHIELD); // Bypassed shield
+    expect(res.state.players.player.hp).toBe(hpBefore - SUDDEN_DEATH_DAMAGE);
+    expect(
+      res.events.some(
+        (e) => e.kind === 'banner' && e.banner.title.includes('SUDDEN DEATH')
+      )
+    ).toBe(true);
   });
 });
